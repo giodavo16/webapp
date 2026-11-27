@@ -3,10 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Dashboard — {{ azienda.ragione_sociale }}</title>
-
-    {% include "partials/_navbar.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/stile.css') }}">
 
     <style>
         body {
@@ -210,6 +208,8 @@
 </head>
 
 <body>
+
+    {% include "partials/_navbar.html" %}
 
     <main class="dashboard">
 

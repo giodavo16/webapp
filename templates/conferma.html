@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titolo %}Conferma account{% endblock %}
+{% block contenuto %}
+<div class="banda">
+  <div class="container centro">
+    {% if attivato is defined %}
+      {% if attivato %}
+        <h1>Account attivato</h1>
+        <p class="sottotitolo">Ora puoi accedere con le tue credenziali.</p>
+        <a class="bottone" href="{{ url_for('login') }}">Vai all'accesso</a>
+      {% else %}
+        <h1>Link non valido</h1>
+        <p class="sottotitolo">Il link è scaduto o già utilizzato. Registrati di nuovo.</p>
+        <a class="bottone" href="{{ url_for('registrazione') }}">Registrati</a>
+      {% endif %}
+    {% else %}
+      {% if inviata %}
+        <h1>Controlla la posta</h1>
+        <p class="sottotitolo">
+          Abbiamo inviato un link di conferma a <strong>{{ email }}</strong>.
+          Aprilo entro 24 ore per attivare l'account.
+        </p>
+        <a class="bottone" href="{{ url_for('login') }}">Torna all'accesso</a>
+      {% else %}
+        <h1>Mail non inviata</h1>
+        <p class="sottotitolo">
+          L'account per <strong>{{ email }}</strong> è stato creato, ma il servizio
+          di posta non ha risposto. Apri questo link per attivarlo:
+        </p>
+        {% if link %}
+          <p><a class="bottone" href="{{ link }}">Attiva l'account</a></p>
+          <p class="minore" style="word-break:break-all">{{ link }}</p>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

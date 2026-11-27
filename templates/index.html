@@ -1,63 +1,106 @@
-<!doctype HTML>
+{% extends "base.html" %}
+{% block titolo %}{{ azienda.ragione_sociale }} — {{ azienda.claim }}{% endblock %}
+{% block contenuto %}
 
-<html>
-  <head>
-    <title>Daily lipsum</title>
-    <style>
-      body {
-        min-height: 100vh;
-        max-width: 40em;
-        margin: 0 auto;
-        padding: 2em;
-        align: center;
-        text-align: justify;
-        font-family: Sans-Serif;
-      }
-      span.red {
-        color: red;
-        font-weight: bold;
-      }
-    </style>
-  </head>
-  <body>
-    <h1>Daily lipsum</h1>
+<section class="banda">
+  <div class="container">
+    <h1>{{ azienda.ragione_sociale }}</h1>
+    <p class="sottotitolo">{{ azienda.claim }}</p>
+    <p>{{ azienda.descrizione }}</p>
     <p>
-      Lorem ipsum <span class="red">d</span><span class="red">o</span>lor sit amet, co<span class="red">n</span>sectetur adipiscing elit, sed d<span class="red">o</span>
-      eiusmod <span class="red">t</span>empo<span class="red">r</span> incididunt ut labor<span class="red">e</span> et dolore magna aliqua. Ut
-      enim ad minim veniam, quis nostrud exer<span class="red">c</span>itati<span class="red">o</span>n ulla<span class="red">m</span>co laboris
-      nisi ut aliquip ex ea co<span class="red">m</span>modo cons<span class="red">e</span>quat. Duis aute irure dolor i<span class="red">n</span>
-      reprehen<span class="red">d</span>erit in voluptate velit esse cillum <span class="red">d</span><span class="red">o</span>lore eu fug<span class="red">i</span>at
-      <span class="red">n</span>ulla pariatur. Excepteur sint occaecat cupidatat non proident,
-      sunt in culpa qui officia deserunt mollit anim id est laborum.
+      <a class="bottone" href="{{ url_for('login') }}">Accedi al catalogo</a>
+      <a class="bottone minore" href="{{ url_for('registrazione') }}">Registrati</a>
     </p>
-    <p>
-      Lorem ipsum dolor sit amet, consectetur adipiscin<span class="red">g</span> eli<span class="red">t</span>, sed do
-      eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut
-      enim ad minim veniam, quis nostrud exercitation ullamco laboris
-      nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
-      repre<span class="red">h</span>ender<span class="red">i</span>t in voluptate velit e<span class="red">s</span>se cillum dolore eu fugiat
-      nulla pariatur. Excepteur sint occaecat cupidatat non proident,
-      sunt in culpa qui officia deserunt mollit anim id est la<span class="red">b</span>orum.
+    <p class="minore">
+      Il catalogo completo è riservato agli account con email confermata.
     </p>
-    <p>
-      Lorem <span class="red">y</span>psum dolor sit amet, consectetur adipiscing elit, sed do
-      eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut
-      enim ad minim veniam, quis nostrud exercitation ullamco laboris
-      nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
-      repre<span class="red">h</span>enderit in volupt<span class="red">a</span>te velit esse cillum dolore eu fugiat
-      <span class="red">n</span>ulla pariatur. Excepteur sint occaecat cupi<span class="red">d</span>atat non proident,
-      sunt in culpa qui officia deserunt mollit anim id est laborum.
-    </p>
-    <p>
-      Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do
-      eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut
-      enim ad minim veniam, quis nostrud exercitation ullamco laboris
-      nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in
-      reprehenderit in voluptate velit esse cillum dolore eu fugiat
-      nulla pariatur. Excepteur sint occaecat cupidatat non proident,
-      sunt in culpa qui officia deserunt mollit anim id est laborum.
-    </p>
-  </body>
-</html>
+  </div>
+</section>
 
+<main class="dashboard">
 
+  <section class="pannello">
+    <h2>Di cosa ci occupiamo</h2>
+    <p class="sottotitolo">
+      Sei linee di servizio, tutte coperte da personale interno e da contratti
+      con indicatori verificabili.
+    </p>
+    <div class="griglia">
+      {% for s in servizi %}
+        <article class="card">
+          <h3>{{ s.titolo }}</h3>
+          <p>{{ s.testo }}</p>
+          <ul>
+            {% for voce in s.voci %}
+              <li class="minore">{{ voce }}</li>
+            {% endfor %}
+          </ul>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="pannello">
+    <h2>L'azienda in cifre</h2>
+    <p class="sottotitolo">Dati consolidati al 31 dicembre dell'ultimo esercizio approvato.</p>
+    <div class="riepilogo">
+      {% for valore, etichetta in numeri %}
+        <div class="statistica">
+          <div class="numero">{{ valore }}</div>
+          <div class="descrizione">{{ etichetta }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="pannello">
+    <h2>Qualità e conformità</h2>
+    <p class="sottotitolo">
+      Certificazioni emesse da organismi accreditati, con audit di sorveglianza annuale.
+    </p>
+    <div class="tabella-wrapper">
+      <table>
+        <thead>
+          <tr><th>Norma</th><th>Ambito</th><th>Dal</th><th>Stato</th></tr>
+        </thead>
+        <tbody>
+          {% for norma, ambito, dal in certificazioni %}
+            <tr>
+              <td><strong>{{ norma }}</strong></td>
+              <td>{{ ambito }}</td>
+              <td>{{ dal }}</td>
+              <td><span class="badge base">valida</span></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pannello">
+    <h2>Sedi</h2>
+    <div class="griglia">
+      {% for citta, tipo, indirizzo, paese in sedi %}
+        <article class="card">
+          <h3>{{ citta }}</h3>
+          <p class="minore">{{ tipo }}</p>
+          <p>{{ indirizzo }}</p>
+          <span class="badge">{{ paese }}</span>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="pannello">
+    <h2>Contatti</h2>
+    <p>
+      <strong>{{ azienda.ragione_sociale }}</strong><br>
+      {{ azienda.sede_legale }}<br>
+      {{ azienda.telefono }} · {{ azienda.email }}<br>
+      <span class="minore">PEC {{ azienda.pec }} · SDI {{ azienda.codice_sdi }}</span>
+    </p>
+    <p class="minore">{{ azienda.orari }}</p>
+  </section>
+
+</main>
+{% endblock %}

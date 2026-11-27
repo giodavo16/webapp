@@ -3,11 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% if token %}Profilo aziendale{% else %}Accesso{% endif %} — {{ azienda.ragione_sociale }}</title>
-
-    {% include "partials/_navbar.html" %}
+    <title>{% if username %}Profilo aziendale{% else %}Accesso{% endif %} — {{ azienda.ragione_sociale }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/stile.css') }}">
 
     <style>
+        :root {
+            --blu: #667eea;
+            --viola: #764ba2;
+            --primario: #667eea;
+            --testo: #2c3340;
+            --tenue: #6b7280;
+            --bordo: #e2e5ec;
+            --sfondo: #f6f7fb;
+            --ok: #15803d;
+            --errore: #b91c1c;
+            --raggio: 12px;
+        }
+
+        * { box-sizing: border-box; }
+
         body {
             margin: 0;
             font-family: "Segoe UI", Arial, sans-serif;
@@ -16,7 +30,7 @@
             line-height: 1.65;
         }
 
-        /* ---------- fascia con la card di accesso ---------- */
+        /* ---------- card di accesso ---------- */
         .banda-login {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             padding: 48px 20px;
@@ -58,6 +72,7 @@
             color: #3c4157;
         }
 
+        input[type="email"],
         input[type="text"],
         input[type="password"] {
             width: 100%;
@@ -70,12 +85,39 @@
             transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
         }
 
+        input[type="email"]:focus,
         input[type="text"]:focus,
         input[type="password"]:focus {
             outline: none;
             background: #fff;
             border-color: var(--primario);
             box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.18);
+        }
+
+        /* mostra / nascondi password */
+        .con-password { position: relative; display: flex; }
+        .con-password input { padding-right: 96px; }
+
+        .container .con-password .occhio {
+            position: absolute;
+            right: 6px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: auto;
+            margin: 0;
+            padding: 7px 12px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            background: #eef0f6;
+            color: var(--testo);
+            border-radius: 8px;
+            box-shadow: none;
+        }
+
+        .container .con-password .occhio:hover {
+            background: #e2e5ec;
+            transform: translateY(-50%);
+            box-shadow: none;
         }
 
         .container button {
@@ -127,27 +169,84 @@
             font-size: 0.8rem;
             color: var(--tenue);
         }
+
+        /* ---------- profilo aziendale ---------- */
+        .contenuto { max-width: 900px; margin: 0 auto; padding: 32px 20px 60px; }
+        .hero { border-bottom: 1px solid var(--bordo); padding-bottom: 24px; margin-bottom: 28px; }
+        .hero h1 { margin-bottom: .3rem; }
+        .claim { font-size: 1.15rem; color: var(--viola); font-weight: 600; }
+        .occhiello {
+            text-transform: uppercase; letter-spacing: .08em; font-size: .75rem;
+            color: var(--viola); font-weight: 700; margin-bottom: .2rem;
+        }
+        .chip {
+            display: inline-block; padding: 4px 10px; margin: 0 6px 6px 0;
+            border-radius: 99px; background: #eef0f6; font-size: .78rem; color: var(--tenue);
+        }
+        .scheda, .contatti-lista {
+            display: grid; gap: 10px;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        }
+        .scheda dt, .contatti-lista dt { font-size: .75rem; text-transform: uppercase; color: var(--tenue); }
+        .scheda dd, .contatti-lista dd { margin: 0; font-weight: 600; }
+        .timeline { border-left: 3px solid var(--bordo); padding-left: 18px; }
+        .tappa { margin-bottom: 18px; }
+        .tappa .anno { font-weight: 700; color: var(--viola); }
+        .tappa h4 { margin: 2px 0 4px; }
+        .persona .ruolo, .card .ruolo { color: var(--viola); font-weight: 600; font-size: .85rem; }
+        .numero .valore { font-size: 1.6rem; font-weight: 800; color: var(--blu); }
+        .numero .etichetta { color: var(--tenue); font-size: .8rem; }
+        .pill-verde {
+            display: inline-block; padding: 3px 10px; border-radius: 99px;
+            background: #dcfce7; color: var(--ok); font-size: .75rem; font-weight: 600;
+        }
+        .griglia {
+            display: grid; gap: 18px;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        }
+        .card {
+            background: #fff; border: 1px solid var(--bordo);
+            border-radius: var(--raggio); padding: 14px;
+        }
+        .card h3 { margin: 0 0 6px; font-size: 1rem; }
+        table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+        th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--bordo); }
+        th { color: var(--tenue); font-size: .78rem; text-transform: uppercase; }
+        details { border-bottom: 1px solid var(--bordo); padding: 10px 0; }
+        summary { cursor: pointer; font-weight: 600; }
+        blockquote {
+            margin: 18px 0; padding: 14px 18px; border-left: 4px solid var(--viola);
+            background: #f8f7fd; font-style: italic;
+        }
+        footer {
+            border-top: 1px solid var(--bordo); background: #fff;
+            padding: 18px 20px; text-align: center; color: var(--tenue); font-size: .8rem;
+        }
     </style>
 </head>
 
 <body>
     {% include "partials/_navbar.html" %}
 
-    {% if not token %}
+    {% if not username %}
         <div class="banda-login">
             <div class="container">
                 <h2>Accesso riservato</h2>
-                <p class="sottotitolo">Inserisci le credenziali per compilare il modulo</p>
+                <p class="sottotitolo">Inserisci le credenziali per entrare nel catalogo</p>
 
                 <form id="login-form" autocomplete="off">
                     <div class="campo">
-                        <label for="username">Username</label>
-                        <input type="text" id="username" name="username" required>
+                        <label for="email">Email</label>
+                        <input type="email" id="email" name="email" required>
                     </div>
 
                     <div class="campo">
                         <label for="password">Password</label>
-                        <input type="password" id="password" name="password" required>
+                        <div class="con-password">
+                            <input type="password" id="password" name="password" required>
+                            <button type="button" class="occhio" data-mostra="password"
+                                    aria-pressed="false" aria-label="Mostra password">Mostra</button>
+                        </div>
                     </div>
 
                     <div id="errore" class="errore" hidden></div>
@@ -155,7 +254,9 @@
                     <button type="submit" id="btn-login">Accedi</button>
                 </form>
 
-                <p class="hint">Prova: <strong>ciccio</strong> / <strong>pasticcio1</strong></p>
+                <p class="hint">
+                    Non hai un account? <a href="{{ url_for('registrazione') }}">Registrati</a>
+                </p>
             </div>
         </div>
     {% endif %}
@@ -441,7 +542,7 @@
         P.IVA {{ azienda.partita_iva }} · REA {{ azienda.rea }}
     </footer>
 
-    {% if not token %}
+    {% if not username %}
         <script>
             const form = document.getElementById('login-form');
             const erroreBox = document.getElementById('errore');
@@ -475,7 +576,7 @@
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            username: document.getElementById('username').value,
+                            email: document.getElementById('email').value,
                             password: document.getElementById('password').value
                         })
                     });
@@ -483,7 +584,6 @@
                     const dati = await risposta.json();
 
                     if (dati.success) {
-                        sessionStorage.setItem('token', dati.token);
                         window.location.href = dati.redirect;
                     } else {
                         mostraErrore(dati.messaggio || 'Credenziali non valide.');
@@ -494,6 +594,17 @@
                     btn.disabled = false;
                     btn.textContent = 'Accedi';
                 }
+            });
+
+            document.querySelectorAll("[data-mostra]").forEach((pulsante) => {
+                const campo = document.getElementById(pulsante.dataset.mostra);
+                if (!campo) return;
+                pulsante.addEventListener("click", () => {
+                    const nascosta = campo.type === "password";
+                    campo.type = nascosta ? "text" : "password";
+                    pulsante.textContent = nascosta ? "Nascondi" : "Mostra";
+                    campo.focus();
+                });
             });
         </script>
     {% endif %}

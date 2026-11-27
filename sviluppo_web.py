@@ -8,8 +8,8 @@ from functools import wraps
 
 from dotenv import load_dotenv
 from flask import (
-    Flask, abort, flash, jsonify, redirect, render_template, request,
-    send_file, url_for,
+    Flask, abort, flash, jsonify, make_response, redirect, render_template,
+    request, send_file, url_for,
 )
 
 import DB_tool
@@ -138,14 +138,22 @@ def csrf_richiesto(funzione):
 
 @app.route("/")
 def index():
-    return redirect(url_for("dashboard") if sessione_valida() else url_for("login"))
+    if sessione_valida():
+        return redirect(url_for("dashboard"))
+    return render_template("index.html")
 
 
 @app.route("/login")
 def login():
     if sessione_valida():
         return redirect(url_for("dashboard"))
-    return render_template("login.html", errore=request.args.get("errore"))
+
+    risposta = make_response(
+        render_template("login.html", errore=request.args.get("errore"))
+    )
+    if token_corrente():
+        risposta.delete_cookie("token")
+    return risposta
 
 
 @app.route("/api/login", methods=["POST"])
@@ -226,16 +234,24 @@ def registrazione():
         return render_template("registrazione.html", nome=nome, email=email), 500
 
     link = f"{BASE_URL}/conferma/{token_verifica}"
-    if not email_tool.send_verification_email(email, link):
-        flash("Account creato, ma la mail non è partita: controlla la configurazione SMTP.", "errore")
+    inviata = email_tool.send_verification_email(email, link)
 
     DB_tool.log(nuovo_id, "registrazione", "utenti", nuovo_id, email)
-    return redirect(url_for("conferma_inviata", email=email))
+
+    parametri = {"email": email, "inviata": "1" if inviata else "0"}
+    if not inviata:
+        parametri["link"] = link
+    return redirect(url_for("conferma_inviata", **parametri))
 
 
 @app.route("/registrazione/inviata")
 def conferma_inviata():
-    return render_template("conferma.html", email=request.args.get("email"))
+    return render_template(
+        "conferma.html",
+        email=request.args.get("email"),
+        inviata=request.args.get("inviata", "1") == "1",
+        link=request.args.get("link"),
+    )
 
 
 @app.route("/conferma/<token>")
@@ -250,6 +266,22 @@ def conferma_account(token):
 @token_richiesto
 def azienda():
     return render_template("azienda.html", sezioni_locali=True)
+
+@app.route("/modulo")
+@token_richiesto
+def mostra_form():
+    return render_template("form.html", token=token_corrente())
+
+
+@app.route("/modulo", methods=["POST"])
+@token_richiesto
+def submit_form():
+    return jsonify({
+        "nome": (request.form.get("nome") or "").strip(),
+        "data": request.form.get("data") or "",
+        "genere": request.form.get("genere") or "",
+        "newsletter": bool(request.form.get("newsletter")),
+    })
 
 
 # ---------------- DASHBOARD (entrambi i ruoli) ----------------

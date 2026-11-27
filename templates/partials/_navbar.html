@@ -1,7 +1,8 @@
 <header class="navbar">
   <div class="nav-inner">
     <a class="brand" href="{{ url_for('dashboard') }}">
-      <img class="logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+      <img class="logo" src="{{ url_for('static', filename='img/logo.svg') }}"
+           width="36" height="36" alt="">
       <span>
         <strong>{{ azienda.ragione_sociale }}</strong>
         <small>Catalogo interno</small>

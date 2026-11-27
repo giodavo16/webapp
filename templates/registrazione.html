@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titolo %}Registrazione — {{ azienda.ragione_sociale }}{% endblock %}
+{% block contenuto %}
+<div class="banda">
+  <div class="container">
+    <h1>Crea un account</h1>
+    <p class="sottotitolo">Riceverai una mail per attivare l'account</p>
+
+    <form method="POST" action="{{ url_for('registrazione') }}">
+      <div class="campo">
+        <label for="nome">Nome e cognome</label>
+        <input type="text" id="nome" name="nome" value="{{ nome or '' }}" required minlength="3">
+      </div>
+
+      <div class="campo">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{ email or '' }}" required>
+      </div>
+
+      <div class="campo">
+        <label for="password">Password (minimo 8 caratteri)</label>
+        <div class="con-password">
+          <input type="password" id="password" name="password" required minlength="8">
+          <button type="button" class="occhio" data-mostra="password"
+                  aria-pressed="false" aria-label="Mostra password">Mostra</button>
+        </div>
+        <div class="misuratore"><span id="robustezza"></span></div>
+      </div>
+
+      <div class="campo">
+        <label for="conferma">Ripeti la password</label>
+        <div class="con-password">
+          <input type="password" id="conferma" name="conferma" required minlength="8">
+          <button type="button" class="occhio" data-mostra="conferma"
+                  aria-pressed="false" aria-label="Mostra password">Mostra</button>
+        </div>
+      </div>
+
+      <button type="submit">Registrati</button>
+    </form>
+
+    <p class="hint">Hai già un account? <a href="{{ url_for('login') }}">Accedi</a></p>
+  </div>
+</div>
+{% endblock %}

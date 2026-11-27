@@ -61,3 +61,15 @@ if (tornaSu) {
     window.scrollTo({ top: 0, behavior: "smooth" })
   );
 }
+// Mostra/nascondi password
+document.querySelectorAll("[data-mostra]").forEach((pulsante) => {
+  const campo = document.getElementById(pulsante.dataset.mostra);
+  if (!campo) return;
+  pulsante.addEventListener("click", () => {
+    const nascosta = campo.type === "password";
+    campo.type = nascosta ? "text" : "password";
+    pulsante.textContent = nascosta ? "Nascondi" : "Mostra";
+    pulsante.setAttribute("aria-pressed", String(nascosta));
+    campo.focus();
+  });
+});

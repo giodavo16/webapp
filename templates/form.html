@@ -4,32 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Modulo di compilazione — {{ azienda.ragione_sociale }}</title>
-
-    {% include "partials/_navbar.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/stile.css') }}">
 
     <style>
-        body {
-            margin: 0;
-            font-family: "Segoe UI", Arial, sans-serif;
-            color: var(--testo);
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            background-attachment: fixed;
-            line-height: 1.6;
-        }
-
         .banda {
             display: flex;
             justify-content: center;
+            align-items: flex-start;
+            min-height: 0;
             padding: 52px 16px 70px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
         }
 
-        .container {
+        .banda .container {
             background: #fff;
             padding: 36px 32px;
             border-radius: var(--raggio);
             box-shadow: 0 18px 45px rgba(24, 20, 60, 0.28);
             width: 100%;
             max-width: 400px;
+            margin: 0;
             animation: entra 0.45s ease both;
         }
 
@@ -117,7 +111,7 @@
             cursor: pointer;
         }
 
-        .container button {
+        .banda .container button {
             width: 100%;
             padding: 13px;
             margin-top: 8px;
@@ -132,12 +126,29 @@
             transition: transform 0.15s, box-shadow 0.2s;
         }
 
-        .container button:hover {
+        .banda .container button:hover:not(:disabled) {
             transform: translateY(-1px);
             box-shadow: 0 10px 22px rgba(102, 126, 234, 0.4);
         }
 
-        .container button:active { transform: translateY(0); }
+        .banda .container button:active:not(:disabled) { transform: translateY(0); }
+        .banda .container button:disabled { opacity: 0.65; cursor: progress; }
+
+        .esito {
+            margin-top: 20px;
+            padding: 14px;
+            border-radius: 8px;
+            background: #f1f3fa;
+            border-left: 4px solid var(--primario);
+            font-size: 0.85rem;
+        }
+
+        .esito pre {
+            margin: 8px 0 0;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 0.82rem;
+        }
     </style>
 </head>
 
@@ -149,8 +160,8 @@
             <h2>Modulo di compilazione</h2>
             <p class="sottotitolo">Compila i campi e invia: i dati verranno riepilogati in JSON</p>
 
-            <form action="{{ url_for('submit_form', token=token) }}" method="POST">
-                <input type="hidden" name="token" value="{{ token }}">
+            <form id="modulo" method="POST" action="{{ url_for('submit_form') }}">
+                <input type="hidden" name="csrf" value="{{ csrf_token }}">
 
                 <div class="campo">
                     <label for="nome">Nome</label>
@@ -178,9 +189,48 @@
                     <label for="newsletter">Voglio ricevere la newsletter</label>
                 </div>
 
-                <button type="submit">Invia modulo</button>
+                <button type="submit" id="invia">Invia modulo</button>
             </form>
+
+            <div class="esito" id="esito" hidden></div>
         </div>
     </div>
+
+    <script>
+        const modulo = document.getElementById("modulo");
+        const esito = document.getElementById("esito");
+        const invia = document.getElementById("invia");
+
+        modulo.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            invia.disabled = true;
+            invia.textContent = "Invio...";
+
+            try {
+                const risposta = await fetch(modulo.action, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body: new URLSearchParams(new FormData(modulo)),
+                });
+
+                const dati = await risposta.json();
+                esito.hidden = false;
+                esito.innerHTML = "";
+
+                const titolo = document.createElement("strong");
+                titolo.textContent = "Dati ricevuti";
+                const blocco = document.createElement("pre");
+                blocco.textContent = JSON.stringify(dati, null, 2);
+
+                esito.append(titolo, blocco);
+            } catch (errore) {
+                esito.hidden = false;
+                esito.textContent = "Invio non riuscito, riprova.";
+            } finally {
+                invia.disabled = false;
+                invia.textContent = "Invia modulo";
+            }
+        });
+    </script>
 </body>
 </html>

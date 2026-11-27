@@ -210,3 +210,90 @@ footer {
   border-top: 1px solid var(--bordo); background: #fff;
   padding: 18px 20px; text-align: center; color: var(--tenue); font-size: .8rem;
 }
+.con-password { position: relative; display: flex; }
+        .con-password input { padding-right: 96px; }
+
+.container .con-password .occhio {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  margin: 0;
+  padding: 7px 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: #eef0f6;
+  color: var(--testo);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.container .con-password .occhio:hover {
+  background: #e2e5ec;
+  transform: translateY(-50%);
+  box-shadow: none;
+}
+:root { --primario: var(--blu); }
+
+.banda-login {
+  background: linear-gradient(135deg, var(--blu), var(--viola));
+  padding: 48px 20px; display: flex; justify-content: center;
+}
+
+.contenuto { 
+  max-width: 900px; 
+  margin: 0 auto; 
+  padding: 32px 20px 60px; }
+.hero { 
+  border-bottom: 1px solid var(--bordo); 
+  padding-bottom: 24px; 
+  margin-bottom: 28px;
+}
+.hero h1 { margin-bottom: .3rem; }
+.claim { 
+  font-size: 1.15rem; 
+  color: var(--viola); 
+  font-weight: 600; }
+.occhiello {
+  text-transform: uppercase; 
+  letter-spacing: .08em; font-size: .75rem;
+  color: var(--viola); 
+  font-weight: 700; 
+  margin-bottom: .2rem;
+}
+.chip {
+  display: inline-block; padding: 4px 10px; margin: 0 6px 6px 0;
+  border-radius: 99px; background: #eef0f6; font-size: .78rem; color: var(--tenue);
+}
+.scheda, .contatti-lista { 
+  display: grid; gap: 10px; 
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); 
+}
+.scheda dt, .contatti-lista dt { font-size: .75rem; text-transform: uppercase; color: var(--tenue); }
+.scheda dd, .contatti-lista dd { margin: 0; font-weight: 600; }
+.timeline { border-left: 3px solid var(--bordo); padding-left: 18px; }
+.tappa { margin-bottom: 18px; }
+.tappa .anno { font-weight: 700; color: var(--viola); }
+.tappa h4 { margin: 2px 0 4px; }
+.persona .ruolo, .card .ruolo { color: var(--viola); font-weight: 600; font-size: .85rem; }
+.numero .valore { font-size: 1.6rem; font-weight: 800; color: var(--blu); }
+.numero .etichetta { color: var(--tenue); font-size: .8rem; }
+.pill-verde {
+  display: inline-block; padding: 3px 10px; border-radius: 99px;
+  background: #dcfce7; color: var(--ok); font-size: .75rem; font-weight: 600;
+}
+details { 
+  border-bottom: 1px solid var(--bordo); 
+  padding: 10px 0; }
+summary { 
+  cursor: pointer; 
+  font-weight: 600; 
+}
+blockquote {
+  margin: 18px 0; 
+  padding: 14px 18px; 
+  border-left: 4px solid var(--viola);
+  background: #f8f7fd; 
+  font-style: italic;
+}
