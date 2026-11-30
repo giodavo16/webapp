@@ -1,6 +1,6 @@
 .env
 *.env.local
-pycache/
+__pycache__/
 *.py[cod]
 venv/
 .venv/

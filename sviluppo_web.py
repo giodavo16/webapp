@@ -275,6 +275,7 @@ def mostra_form():
 
 @app.route("/modulo", methods=["POST"])
 @token_richiesto
+@csrf_richiesto
 def submit_form():
     return jsonify({
         "nome": (request.form.get("nome") or "").strip(),

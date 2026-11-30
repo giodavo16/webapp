@@ -4,7 +4,6 @@
 <main class="dashboard">
   <section class="intestazione">
     <h1>Il mio profilo</h1>
-    <p>Relazione 1:1 con la tabella <code>profili</code>. L'email non è modificabile da qui.</p>
   </section>
 
   <section class="pannello">
@@ -31,9 +30,18 @@
                value="{{ utente.citta or '' if utente else '' }}">
       </div>
 
-      <div class="campo">
-        <label for="bio">Presentazione</label>
-        <textarea id="bio" name="bio" rows="3" maxlength="400">{{ utente.bio or '' if utente else '' }}</textarea>
+      <div class="campo campo-presentazione">
+        <label for="bio">Presentazione aziendale</label>
+
+        <textarea
+            id="bio"
+            name="bio"
+            rows="8"
+            maxlength="2000"
+            placeholder="Racconta qualcosa di te, della tua azienda, dei servizi offerti e delle tue attività..."
+        >{{ utente.bio or '' if utente else '' }}</textarea>
+
+        <small>Descrivi la tua attività in modo chiaro e dettagliato.</small>
       </div>
 
       <div class="campo">

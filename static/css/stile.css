@@ -297,3 +297,30 @@ blockquote {
   background: #f8f7fd; 
   font-style: italic;
 }
+.campo-presentazione textarea {
+    width: 100%;
+    min-height: 220px;
+    padding: 15px;
+    box-sizing: border-box;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 15px;
+    line-height: 1.7;
+    border: 1px solid #d5d9e2;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #263247;
+}
+
+.campo-presentazione textarea:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+}
+
+.campo-presentazione small {
+    display: block;
+    margin-top: 7px;
+    color: #687386;
+    font-size: 13px;
+}

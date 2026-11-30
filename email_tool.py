@@ -35,7 +35,8 @@ def send_verification_email(email, verification_url):
     try:
         with smtplib.SMTP(
             os.getenv("MAIL_SERVER"),
-            int(os.getenv("MAIL_PORT", 587))
+            int(os.getenv("MAIL_PORT", 587)),
+            timeout=15,
         ) as server:
 
             server.starttls()
@@ -50,5 +51,5 @@ def send_verification_email(email, verification_url):
         return True
 
     except Exception as e:
-        print("Errore invio email:", e)
+        print(f"Errore invio email ({type(e).__name__}):", e)
         return False
