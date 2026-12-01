@@ -130,6 +130,34 @@ def conta_gestori():
     riga = _query("SELECT COUNT(*) AS n FROM utenti WHERE ruolo = 'gestore'", (), "uno")
     return riga["n"] if riga else 0
 
+# ---------------- SESSIONI ----------------
+
+def crea_sessione(token_hash, utente_id, nome, ruolo, csrf, durata):
+    _query("DELETE FROM sessioni WHERE scadenza < NOW()", (), "conta")
+    return _query(
+        """INSERT INTO sessioni (token_hash, utente_id, nome, ruolo, csrf, scadenza)
+           VALUES (%s, %s, %s, %s, %s, NOW() + INTERVAL %s SECOND)""",
+        (token_hash, utente_id, nome, ruolo, csrf, durata), "conta",
+    )
+
+
+def leggi_sessione(token_hash):
+    return _query(
+        """SELECT utente_id, nome, ruolo, csrf FROM sessioni
+           WHERE token_hash = %s AND scadenza > NOW()""",
+        (token_hash,), "uno",
+    )
+
+
+def rinnova_sessione(token_hash, durata):
+    return _query(
+        "UPDATE sessioni SET scadenza = NOW() + INTERVAL %s SECOND WHERE token_hash = %s",
+        (durata, token_hash), "conta",
+    )
+
+
+def elimina_sessione(token_hash):
+    return _query("DELETE FROM sessioni WHERE token_hash = %s", (token_hash,), "conta")
 
 # ---------------- PROFILI ----------------
 
