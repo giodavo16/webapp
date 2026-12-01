@@ -8,9 +8,10 @@ from functools import wraps
 
 from dotenv import load_dotenv
 from flask import (
-    Flask, abort, flash, jsonify, make_response, redirect, render_template,
+    Flask, abort, flash, jsonify, g, make_response, redirect, render_template,
     request, send_file, url_for,
 )
+import mysql.connector
 
 import DB_tool
 import email_tool
@@ -20,7 +21,6 @@ from dati import INFO_AZIENDA, SEZIONI_AZIENDA, dati_profilo
 load_dotenv()
 
 app = Flask(__name__)
-# MODIFICA 1: niente fallback silenzioso, la chiave deve stare nel .env
 app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
 if not os.getenv("SECRET_KEY"):
     print("ATTENZIONE: SECRET_KEY assente nel .env, uso un valore casuale "
@@ -28,8 +28,7 @@ if not os.getenv("SECRET_KEY"):
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5000")
-DURATA_TOKEN = 60 * 30
-token_attivi = {}
+DURATA_TOKEN = 60 * 60 * 8
 
 MIME_IMMAGINI = {
     "image/png": b"\x89PNG\r\n\x1a\n",
@@ -69,28 +68,56 @@ def token_corrente():
 
 def genera_token(utente):
     token = secrets.token_urlsafe(32)
-    token_attivi[token] = {
-        "utente_id": utente["id"],
-        "nome": utente["nome"],
-        "ruolo": utente["ruolo"],
-        "csrf": secrets.token_urlsafe(24),
-        "scadenza": time.time() + DURATA_TOKEN,
-    }
+    csrf = secrets.token_urlsafe(32)
+
+    token_hash = sicurezza.sha256(token)
+
+    DB_tool.crea_sessione(
+        token_hash,
+        utente["id"],
+        utente["nome"],
+        utente["ruolo"],
+        csrf,
+        DURATA_TOKEN,
+    )
+
     return token
 
 
 def leggi_token(token):
-    dati = token_attivi.get(token) if token else None
-    if dati is None:
+    if not token:
         return None
-    if dati["scadenza"] < time.time():
-        token_attivi.pop(token, None)
-        return None
-    return dati
+    
+    # Cache della sessione per richiesta tramite Flask g (evita query duplicate)
+    if 'sessione_cache' not in g:
+        g.sessione_cache = {}
+    
+    if token not in g.sessione_cache:
+        token_hash = sicurezza.sha256(token)
+        g.sessione_cache[token] = DB_tool.leggi_sessione(token_hash)
+        
+    return g.sessione_cache[token]
 
 
 def sessione_valida():
     return leggi_token(token_corrente())
+
+PERCORSI_ESCLUSI = ("/static", "/immagine", "/api/", "/favicon.ico")
+@app.before_request
+def annota_visita():
+    if request.method != "GET":
+        return
+    sessione = sessione_valida()
+    if sessione is None:
+        return
+    if request.path.startswith(PERCORSI_ESCLUSI):
+        return
+    DB_tool.registra_visita(
+        sessione["utente_id"],
+        request.path,
+        request.remote_addr or "",
+        (request.user_agent.string or "")[:200],
+    )
 
 
 def token_richiesto(funzione):
@@ -120,15 +147,21 @@ def gestore_richiesto(funzione):
 
 
 def csrf_richiesto(funzione):
-    """MODIFICA 2: i metodi senza corpo non hanno un form da cui leggere il token."""
     @wraps(funzione)
     def wrapper(*args, **kwargs):
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return funzione(*args, **kwargs)
+
         sessione = sessione_valida()
+
+        if sessione is None:
+            abort(401)
+
         inviato = request.form.get("csrf") or request.headers.get("X-CSRF", "")
-        if sessione and not hmac.compare_digest(inviato, sessione["csrf"]):
+
+        if not inviato or not hmac.compare_digest(inviato, sessione["csrf"]):
             abort(400, "Token CSRF mancante o non valido.")
+
         return funzione(*args, **kwargs)
 
     return wrapper
@@ -169,7 +202,6 @@ def api_login():
         return jsonify({"success": False,
                         "messaggio": "Email o password errati."}), 401
 
-    # MODIFICA 3: NOW() del database è in fuso locale, non in UTC
     if utente["bloccato_fino"] and utente["bloccato_fino"] > datetime.now():
         return jsonify({"success": False,
                         "messaggio": "Troppi tentativi: riprova tra qualche minuto."}), 429
@@ -186,11 +218,15 @@ def api_login():
     return risposta
 
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
+@token_richiesto
+@csrf_richiesto
 def logout():
     token = token_corrente()
+
     if token:
-        token_attivi.pop(token, None)
+        DB_tool.elimina_sessione(sicurezza.sha256(token))
+
     risposta = redirect(url_for("login"))
     risposta.delete_cookie("token")
     return risposta
@@ -226,9 +262,15 @@ def registrazione():
         return render_template("registrazione.html", nome=nome, email=email), 400
 
     token_verifica = sicurezza.genera_token_verifica()
-    nuovo_id = DB_tool.crea_utente(
-        nome, email, sicurezza.genera_hash(password), sicurezza.sha256(token_verifica)
-    )
+    
+    try:
+        nuovo_id = DB_tool.crea_utente(
+            nome, email, sicurezza.genera_hash(password), sicurezza.sha256(token_verifica)
+        )
+    except mysql.connector.Error:
+        flash("Errore durante la registrazione. Riprova più tardi.", "errore")
+        return render_template("registrazione.html", nome=nome, email=email), 500
+
     if nuovo_id is None:
         flash("Registrazione non riuscita, riprova.", "errore")
         return render_template("registrazione.html", nome=nome, email=email), 500
@@ -390,13 +432,20 @@ def gestione():
         log=DB_tool.ultimi_log(),
     )
 
+@app.route("/storico")
+@gestore_richiesto
+def storico():
+    return jsonify({
+        "statistiche": DB_tool.statistiche_visite(),
+        "visite": DB_tool.ultime_visite(),
+        "azioni": DB_tool.ultimi_log(20),
+    })
 
 @app.route("/gestione/prodotti/nuovo", methods=["GET", "POST"])
 @gestore_richiesto
 @csrf_richiesto
 def nuovo_prodotto():
     if request.method == "GET":
-        # MODIFICA 4a
         return render_template("prodotto_form.html", prodotto=None,
                                categorie=DB_tool.elenco_categorie(),
                                tag_disponibili=DB_tool.elenco_tag(),
@@ -420,7 +469,6 @@ def modifica_prodotto(prodotto_id):
         abort(404)
 
     if request.method == "GET":
-        # MODIFICA 4b
         return render_template("prodotto_form.html", prodotto=scheda,
                                categorie=DB_tool.elenco_categorie(),
                                tag_disponibili=DB_tool.elenco_tag(),
@@ -457,10 +505,11 @@ def elimina_prodotto(prodotto_id):
 @csrf_richiesto
 def cambia_ruolo(utente_id):
     ruolo = request.form.get("ruolo")
-    if ruolo not in ("base", "gestore"):
+    # CORRETTO: allineato a "utente" come definito nel DB_tool
+    if ruolo not in ("utente", "gestore"):
         abort(400)
 
-    if utente_id == sessione_valida()["utente_id"] and ruolo == "base":
+    if utente_id == sessione_valida()["utente_id"] and ruolo == "utente":
         flash("Non puoi togliere il ruolo a te stesso mentre sei collegato.", "errore")
         return redirect(url_for("gestione"))
 
@@ -478,7 +527,6 @@ def elimina_utente(utente_id):
         flash("Non puoi eliminare il tuo stesso account.", "errore")
         return redirect(url_for("gestione"))
 
-    # MODIFICA 5: non restare senza gestori
     utente = DB_tool.utente_per_id(utente_id)
     if utente and utente["ruolo"] == "gestore" and DB_tool.conta_gestori() <= 1:
         flash("È l'unico gestore: promuovine un altro prima di eliminarlo.", "errore")
@@ -546,7 +594,6 @@ def _salva_prodotto(prodotto_id):
     if immagine:
         immagine_id = DB_tool.salva_immagine(*immagine, sessione["utente_id"])
 
-    # MODIFICA 6: la relazione N:M si riscrive a ogni salvataggio
     tag = request.form.getlist("tag")
 
     if prodotto_id is None:
@@ -586,12 +633,12 @@ def errore_413(_):
 
 @app.errorhandler(400)
 def errore_400(errore):
-    return render_template("errore.html", codice=400,
-                           titolo="Richiesta non valida",
-                           testo=getattr(errore, "description", "Dati mancanti o corrotti.")), 400
+    return render_template("errore.html", codice=400, titolo="Richiesta non valida", testo=getattr(errore, "description", "Dati mancanti o corrotti.")), 400
 
 
 if __name__ == "__main__":
-    app.run(host=os.getenv("HOST", "127.0.0.1"),
-            port=int(os.getenv("PORT", "5000")),
-            debug=True)
+    app.run(
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "5000")),
+        debug=os.getenv("FLASK_DEBUG", "0") == "1"
+    )

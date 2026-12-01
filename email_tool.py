@@ -1,4 +1,5 @@
 import os
+import logging
 import smtplib
 
 from email.mime.text import MIMEText
@@ -7,9 +8,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 
-def send_verification_email(email, verification_url):
 
+def send_verification_email(email: str, verification_url: str) -> bool:
+    """Invia un'email di verifica all'indirizzo specificato."""
     message = MIMEMultipart()
 
     message["From"] = os.getenv("MAIL_SENDER")
@@ -50,6 +53,6 @@ def send_verification_email(email, verification_url):
 
         return True
 
-    except Exception as e:
-        print(f"Errore invio email ({type(e).__name__}):", e)
+    except Exception:
+        logger.exception("Errore durante l'invio dell'email di verifica")
         return False

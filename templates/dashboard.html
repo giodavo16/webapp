@@ -83,9 +83,44 @@
             margin: 0 0 8px;
         }
 
+        .pannello h3 {
+            margin: 26px 0 10px;
+            font-size: 1rem;
+            color: var(--tenue);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+        }
+
         .sottotitolo {
             color: var(--tenue);
             margin-bottom: 24px;
+        }
+
+        .testata-pannello {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .testata-pannello h2 {
+            margin: 0;
+        }
+
+        .minore {
+            padding: 8px 16px;
+            border: 1px solid var(--bordo);
+            border-radius: 8px;
+            background: #f4f5fb;
+            color: var(--primario);
+            font-weight: 600;
+            font-size: 0.85rem;
+            cursor: pointer;
+        }
+
+        .minore:hover {
+            background: #e8eaf7;
         }
 
         .ricerca {
@@ -226,7 +261,24 @@
                 Questa è la tua area riservata.
                 Da qui puoi consultare e cercare i prodotti aziendali.
             </p>
+            {% if e_gestore %}
+            <button type="button" class="uovo" id="uovo" title="0/10">Aurora</button>
+            {% endif %}
         </section>
+
+        {% if e_gestore %}
+        <section class="pannello" id="storico" hidden>
+            <div class="testata-pannello">
+                <h2>Chi è passato di qui</h2>
+                <button type="button" class="minore" id="chiudi-storico">Chiudi</button>
+            </div>
+            <div class="riepilogo" id="storico-statistiche"></div>
+            <h3>Visite recenti</h3>
+            <div id="storico-visite"></div>
+            <h3>Azioni registrate</h3>
+            <div id="storico-azioni"></div>
+        </section>
+        {% endif %}
 
         <!-- RIEPILOGO -->
 
@@ -352,6 +404,86 @@
         </section>
 
     </main>
+
+    {% if e_gestore %}
+    <script>
+        const uovo = document.getElementById("uovo");
+        const pannello = document.getElementById("storico");
+        let tocchi = 0;
+
+        function riga(parti) {
+            const div = document.createElement("div");
+            div.className = "storico-riga";
+            parti.forEach(([testo, classe]) => {
+                const nodo = document.createElement(classe === "meta" ? "div" : "span");
+                if (classe) nodo.className = classe;
+                nodo.textContent = testo;
+                div.append(nodo);
+            });
+            return div;
+        }
+
+        async function caricaStorico() {
+            const risposta = await fetch("/storico");
+            if (!risposta.ok) return;
+            const dati = await risposta.json();
+
+            const statistiche = document.getElementById("storico-statistiche");
+            statistiche.innerHTML = "";
+            [["Visite totali", dati.statistiche.totale],
+             ["Utenti distinti", dati.statistiche.utenti],
+             ["Indirizzi distinti", dati.statistiche.indirizzi],
+             ["Ultime 24 ore", dati.statistiche.ultime_24h || 0]]
+                .forEach(([etichetta, valore]) => {
+                    const box = document.createElement("div");
+                    box.className = "statistica";
+                    const n = document.createElement("div");
+                    n.className = "numero";
+                    n.textContent = valore;
+                    const d = document.createElement("div");
+                    d.className = "descrizione";
+                    d.textContent = etichetta;
+                    box.append(n, d);
+                    statistiche.append(box);
+                });
+
+            const visite = document.getElementById("storico-visite");
+            visite.innerHTML = "";
+            if (!dati.visite.length) visite.textContent = "Nessuna visita.";
+            dati.visite.forEach((v) => {
+                visite.append(riga([
+                    [`${v.nome || "anonimo"} — ${v.percorso}`, ""],
+                    [`${v.creato_il} · ${v.ip}`, "meta"],
+                ]));
+            });
+
+            const azioni = document.getElementById("storico-azioni");
+            azioni.innerHTML = "";
+            if (!dati.azioni.length) azioni.textContent = "Nessuna azione.";
+            dati.azioni.forEach((a) => {
+                azioni.append(riga([
+                    [`${a.nome || "sistema"} — ${a.azione} su ${a.entita}`, ""],
+                    [`${a.creato_il} · ${a.dettaglio || ""}`, "meta"],
+                ]));
+            });
+        }
+
+        uovo.addEventListener("click", async () => {
+            tocchi += 1;
+            uovo.title = `${tocchi}/10`;
+            if (tocchi < 10) return;
+            tocchi = 0;
+            uovo.title = "0/10";
+            pannello.hidden = false;
+            await caricaStorico();
+            pannello.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+
+        document.getElementById("chiudi-storico").addEventListener("click", () => {
+            pannello.hidden = true;
+        });
+    </script>
+    {% endif %}
 
 </body>
 </html>

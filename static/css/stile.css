@@ -324,3 +324,20 @@ blockquote {
     color: #687386;
     font-size: 13px;
 }
+.uovo {
+  margin-top: 12px;
+  padding: 4px 14px;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #fff;
+  background: rgba(255, 255, 255, .18);
+  border: 1px solid rgba(255, 255, 255, .4);
+  border-radius: 99px;
+  cursor: pointer;
+}
+.uovo:hover { background: rgba(255, 255, 255, .32); }
+
+.storico-riga { border-bottom: 1px solid var(--bordo); padding: 8px 0; font-size: .85rem; }
+.storico-riga .meta { color: var(--tenue); font-size: .75rem; }
