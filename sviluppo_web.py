@@ -2,15 +2,17 @@ import hmac
 import io
 import os
 import secrets
-import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 
 from dotenv import load_dotenv
 from flask import (
     Flask, abort, flash, jsonify, g, make_response, redirect, render_template,
-    request, send_file, url_for,
+    request, send_file, session, url_for,
 )
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from werkzeug.middleware.proxy_fix import ProxyFix
 import mysql.connector
 
 import DB_tool
@@ -20,15 +22,46 @@ from dati import INFO_AZIENDA, SEZIONI_AZIENDA, dati_profilo
 
 load_dotenv()
 
+PRODUZIONE = os.getenv("APP_ENV", "development").lower() == "production"
+
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
-if not os.getenv("SECRET_KEY"):
-    print("ATTENZIONE: SECRET_KEY assente nel .env, uso un valore casuale "
-          "(i token di sessione decadranno a ogni riavvio).")
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+chiave = os.getenv("SECRET_KEY")
+if not chiave:
+    if PRODUZIONE:
+        raise RuntimeError("SECRET_KEY mancante nel .env in produzione.")
+    chiave = secrets.token_hex(32)
+    print("ATTENZIONE: SECRET_KEY assente, uso un valore casuale (solo sviluppo).")
+app.secret_key = chiave
+
+app.config.update(
+    MAX_CONTENT_LENGTH=5 * 1024 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=PRODUZIONE,
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+    RATELIMIT_HEADERS_ENABLED=True,
+)
+
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+limiter = Limiter(
+    get_remote_address, app=app, default_limits=[],
+    storage_uri=os.getenv("RATELIMIT_STORAGE_URI", "memory://"),
+)
 
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5000")
 DURATA_TOKEN = 60 * 60 * 8
+PAGINA_DIM = 12
+ORDINI_AMMESSI = ("recente", "nome", "prezzo_asc", "prezzo_desc", "voto")
+
+HASH_FITTIZIO = sicurezza.genera_hash("password-fittizia-per-timing")
+
+MIME_IMMAGINI = {
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/gif": b"GIF8",
+    "image/webp": b"RIFF",
+}
 
 MIME_IMMAGINI = {
     "image/png": b"\x89PNG\r\n\x1a\n",
