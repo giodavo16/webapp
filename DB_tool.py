@@ -133,13 +133,26 @@ def utente_per_id(utente_id: int) -> Optional[Dict[str, Any]]:
     )
 
 
-def crea_utente(nome: str, email: str, password_hash: str, token_verifica: str,
-                scadenza_ore: int = 24) -> int:
+def crea_utente(nome: str, email: str, password_hash: str, token_verifica: Optional[str],
+                scadenza_ore: int = 24, ruolo: str = "utente",
+                verificato: bool = False) -> int:
+    if ruolo not in ("base", "gestore"):
+        raise ValueError("Ruolo non valido")
+
+    if verificato:
+        return _scrivi(
+            """INSERT INTO utenti
+               (nome, email, password_hash, ruolo, stato, is_verified)
+               VALUES (%s, %s, %s, %s, 'attivo', 1)""",
+            (nome, email, password_hash, ruolo), "id"
+        )
+
     return _scrivi(
         """INSERT INTO utenti
-           (nome, email, password_hash, token_verifica, scadenza_verifica)
-           VALUES (%s, %s, %s, %s, NOW() + INTERVAL %s HOUR)""",
-        (nome, email, password_hash, token_verifica, scadenza_ore), "id"
+           (nome, email, password_hash, ruolo, stato,
+            token_verifica, scadenza_verifica)
+           VALUES (%s, %s, %s, %s, 'attivo', %s, NOW() + INTERVAL %s HOUR)""",
+        (nome, email, password_hash, ruolo, token_verifica, scadenza_ore), "id"
     )
 
 
@@ -238,8 +251,9 @@ def conta_utenti() -> int:
     return riga["n"] if riga else 0
 
 
+
 def cambia_ruolo(utente_id: int, ruolo: str) -> int:
-    if ruolo not in ("gestore", "utente"):
+    if ruolo not in ("gestore", "base"):
         raise ValueError("Ruolo non valido")
 
     return _scrivi(
@@ -511,7 +525,7 @@ ORDINI_PRODOTTI = {
 }
 
 
-def _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato):
+def _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato, tag_id=None):
     sql = ""
     parametri: List[Any] = []
 
@@ -535,14 +549,19 @@ def _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato):
         sql += " AND p.categoria_id = %s"
         parametri.append(categoria_id)
 
+    if tag_id:
+        sql += (" AND EXISTS (SELECT 1 FROM prodotto_tag pt"
+                " WHERE pt.prodotto_id = p.id AND pt.tag_id = %s)")
+        parametri.append(tag_id)
+
     return sql, parametri
 
 
 def visualizza_prodotti(ricerca: Optional[str] = None, categoria_id: Optional[int] = None,
                         solo_pubblicati: bool = True, stato: Optional[str] = None,
                         ordine: str = "recente", limite: int = 12,
-                        offset: int = 0) -> List[Dict[str, Any]]:
-    filtro, parametri = _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato)
+                        offset: int = 0, tag_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    filtro, parametri = _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato, tag_id)
     order_by = ORDINI_PRODOTTI.get(ordine, ORDINI_PRODOTTI["recente"])
 
     sql = (
@@ -554,13 +573,14 @@ def visualizza_prodotti(ricerca: Optional[str] = None, categoria_id: Optional[in
         f" GROUP BY p.id ORDER BY {order_by} LIMIT %s OFFSET %s"
     )
 
-    parametri.extend([max(1, min(int(limite), 60)), max(0, int(offset))])
+    parametri.extend([max(1, min(int(limite), 500)), max(0, int(offset))])
     return _query(sql, tuple(parametri))
 
 
 def conta_prodotti(ricerca: Optional[str] = None, categoria_id: Optional[int] = None,
-                   solo_pubblicati: bool = True, stato: Optional[str] = None) -> int:
-    filtro, parametri = _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato)
+                   solo_pubblicati: bool = True, stato: Optional[str] = None,
+                   tag_id: Optional[int] = None) -> int:
+    filtro, parametri = _filtri_prodotti(ricerca, categoria_id, solo_pubblicati, stato, tag_id)
     riga = _query(
         "SELECT COUNT(*) AS n FROM prodotti p "
         "JOIN categorie c ON c.id = p.categoria_id "
@@ -606,17 +626,21 @@ def crea_prodotto(nome: str, descrizione: str, prezzo: float, categoria_id: int,
 
 
 def aggiorna_prodotto(prodotto_id: int, nome: str, descrizione: str,
-                      prezzo: float, categoria_id: int, immagine_id: Optional[int]) -> int:
+                      prezzo: float, categoria_id: int, immagine_id: Optional[int],
+                      stato: str = "bozza") -> int:
+    if stato not in ("bozza", "pubblicato", "archiviato"):
+        raise ValueError("Stato non valido")
     return _scrivi(
         """UPDATE prodotti
            SET nome = %s,
                descrizione = %s,
                prezzo = %s,
                categoria_id = %s,
-               immagine_id = COALESCE(%s, immagine_id)
+               immagine_id = COALESCE(%s, immagine_id),
+               stato = %s
            WHERE id = %s""",
         (nome, descrizione, prezzo,
-         categoria_id, immagine_id, prodotto_id), "conta"
+         categoria_id, immagine_id, stato, prodotto_id), "conta"
     )
 
 
@@ -657,7 +681,7 @@ def salva_voto(utente_id: int, prodotto_id: int, stelle: int, commento: str) -> 
     if not 1 <= stelle <= 5:
         raise ValueError("Il voto deve essere compreso tra 1 e 5")
 
-    if prodotto_per_id(prodotto_id) is None:
+    if prodotto_per_id(prodotto_id, solo_pubblicati=False) is None:
         return None
 
     return _scrivi(
@@ -676,6 +700,58 @@ def elimina_voto(utente_id: int, prodotto_id: int) -> int:
         (utente_id, prodotto_id), "conta"
     )
 
+def conta_per_stato() -> Dict[str, int]:
+    base = {"bozza": 0, "pubblicato": 0, "archiviato": 0}
+    for riga in _query("SELECT stato, COUNT(*) AS n FROM prodotti GROUP BY stato"):
+        base[riga["stato"]] = riga["n"]
+    return base
+
+
+def voto_per_id(voto_id: int) -> Optional[Dict[str, Any]]:
+    return _query(
+        """SELECT v.id, v.stelle, v.prodotto_id, v.utente_id, p.nome AS prodotto
+           FROM voti v JOIN prodotti p ON p.id = v.prodotto_id
+           WHERE v.id = %s""",
+        (voto_id,), "uno"
+    )
+
+
+def elimina_voto_per_id(voto_id: int) -> int:
+    return _scrivi("DELETE FROM voti WHERE id = %s", (voto_id,), "conta")
+
+
+def voti_recenti(limite: int = 15) -> List[Dict[str, Any]]:
+    return _query(
+        """SELECT v.id, v.stelle, v.commento, v.creato_il,
+                  u.nome AS utente, p.nome AS prodotto, p.id AS prodotto_id
+           FROM voti v
+           JOIN utenti u ON u.id = v.utente_id
+           JOIN prodotti p ON p.id = v.prodotto_id
+           ORDER BY v.id DESC LIMIT %s""",
+        (max(1, min(int(limite), 100)),)
+    )
+
+
+def voti_utente(utente_id: int) -> List[Dict[str, Any]]:
+    return _query(
+        """SELECT v.stelle, v.commento, v.creato_il, p.id AS prodotto_id, p.nome
+           FROM voti v JOIN prodotti p ON p.id = v.prodotto_id
+           WHERE v.utente_id = %s ORDER BY v.id DESC""",
+        (utente_id,)
+    )
+
+
+def credenziali_utente(utente_id: int) -> Optional[Dict[str, Any]]:
+    return _query("SELECT password_hash FROM utenti WHERE id = %s", (utente_id,), "uno")
+
+
+def tag_piu_usati(limite: int = 20) -> List[Dict[str, Any]]:
+    return _query(
+        """SELECT t.id, t.nome, COUNT(pt.prodotto_id) AS usi
+           FROM tag t LEFT JOIN prodotto_tag pt ON pt.tag_id = t.id
+           GROUP BY t.id ORDER BY usi DESC, t.nome LIMIT %s""",
+        (max(1, min(int(limite), 50)),)
+    )
 
 # ============================================================
 # AMMINISTRAZIONE

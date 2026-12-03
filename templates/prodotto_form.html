@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block titolo %}
@@ -82,12 +81,27 @@
                     {% for c in categorie %}
                         <option
                             value="{{ c.id }}"
-                            {% if prodotto and prodotto.categoria == c.nome %}selected{% endif %}
+                            {% if prodotto and prodotto.categoria_id == c.id %}selected{% endif %}
                         >
                             {{ c.nome }}
                         </option>
                     {% endfor %}
                 </select>
+            </div>
+
+            <div class="campo">
+                <label for="stato">Stato di pubblicazione *</label>
+                <select id="stato" name="stato" required>
+                    {% for valore, etichetta in [("bozza","Bozza (non visibile)"),
+                                                 ("pubblicato","Pubblicato"),
+                                                 ("archiviato","Archiviato")] %}
+                        <option value="{{ valore }}"
+                            {% if (prodotto.stato if prodotto else "pubblicato") == valore %}selected{% endif %}>
+                            {{ etichetta }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <small>Il default per un nuovo prodotto è "pubblicato": cambialo solo se serve.</small>
             </div>
 
             <hr>

@@ -1,69 +1,151 @@
-# Aurora Tecnologie — catalogo interno
+Aurora Tecnologie – Catalogo interno
+Applicazione web sviluppata con Python e Flask per la gestione di un catalogo aziendale di prodotti.
 
-Applicazione Flask con autenticazione a due ruoli, verifica email,
-catalogo prodotti con voti, upload immagini su database e registro attività.
+Il progetto comprende autenticazione degli utenti, gestione dei ruoli, catalogo prodotti, categorie, tag, immagini, valutazioni e registro delle attività.
 
-## Requisiti
+Tecnologie utilizzate
+Python 3.10+
+Flask
+MySQL 8 / MariaDB
+HTML5 e CSS3
+JavaScript
+Bootstrap / componenti grafici del progetto
+Funzionalità principali
+Autenticazione e utenti
+Registrazione degli utenti.
+Accesso e logout.
+Verifica dell'indirizzo email.
+Recupero e reimpostazione della password.
+Gestione dei ruoli utente e gestore.
+Protezione delle pagine riservate.
+Catalogo prodotti
+Visualizzazione dei prodotti.
+Ricerca e filtro per categoria.
+Visualizzazione delle schede prodotto.
+Inserimento, modifica ed eliminazione dei prodotti.
+Gestione delle categorie e dei tag.
+Caricamento e visualizzazione delle immagini.
+Valutazioni e profili
+Valutazione dei prodotti da parte degli utenti.
+Inserimento e modifica del profilo personale.
+Gestione dell'immagine del profilo.
+Gestione e statistiche
+Pannello riservato al gestore.
+Gestione degli utenti e dei relativi ruoli.
+Registro delle operazioni.
+Monitoraggio delle visite.
+Statistiche relative al catalogo.
+Struttura del progetto
 
-- Python 3.10+
-- MySQL 8 / MariaDB
+File / Cartella	Descrizione
+sviluppo_web.py	Applicazione Flask, route e logica delle richieste
+DB_tool.py	Connessione MySQL e operazioni sul database
+sicurezza.py	Hashing delle password e gestione dei token
+email_tool.py	Invio delle email
+dati.py	Contenuti informativi aziendali
+seed.py	Popolamento dimostrativo del database
+aggiungi_immagini.py	Inserimento dell'immagine predefinita
+static/	File CSS, JavaScript e immagini
+templates/	Template HTML
+Database
+L'applicazione utilizza un database MySQL già esistente denominato gdavolio.
 
-## Installazione
+Il database è composto dalle seguenti tabelle:
 
-1. `python -m venv venv && source venv/bin/activate` (Windows: `venv\Scripts\activate`)
-2. `pip install -r requirements.txt`
-3. Importa `schema.sql` dal pannello del database (correggi prima la riga `USE`)
-4. Copia `.env.example` in `.env` e compila i valori reali
-5. `python seed.py`
-6. `python sviluppo_web.py`
+utenti
+ruoli
+profili
+sessioni
+categorie
+prodotti
+tag
+prodotto_tag
+immagini
+voti
+audit_log
+visite
+compilazioni
+Le sessioni vengono gestite lato server attraverso la tabella sessioni. Le visite e le operazioni effettuate dagli utenti vengono registrate rispettivamente nelle tabelle visite e audit_log.
 
-## Account demo
+Il database deve essere già stato creato e configurato prima dell'avvio dell'applicazione. Non è prevista una procedura automatica di creazione o inizializzazione dello schema.
 
-| Ruolo | Email | Password |
-|---|---|---|
-| gestore | gestore@auroratecnologie.it | Gestore!2026 |
-| base | mario.rossi@example.it | Base!2026 |
+Configurazione
+Le impostazioni dell'applicazione vengono lette dal file .env, che deve essere presente nella cartella principale del progetto.
 
-## Scelte tecniche
+Esempio delle variabili necessarie per la connessione al database:
 
-**Password.** PBKDF2-HMAC-SHA256, 260 000 iterazioni, sale casuale per utente,
-formato autodescrittivo `algoritmo$iterazioni$sale$digest` per poter migrare
-l'algoritmo senza invalidare gli hash. Confronto con `hmac.compare_digest`.
 
-**SQL injection.** Nessuna query per concatenazione: solo segnaposto `%s`.
-Le uniche stringhe interpolate sono nomi di tabella in `seed.py`, presi da una
-lista chiusa.
+env
+APP_ENV=development
+FLASK_DEBUG=0
+HOST=127.0.0.1
+PORT=5000
+BASE_URL=http://127.0.0.1:5000
 
-**Autorizzazione a due livelli.** `token_richiesto` per gli utenti autenticati,
-`gestore_richiesto` per le route CRUD. Pubbliche solo login, registrazione e
-conferma.
+SECRET_KEY=inserire-una-chiave-segreta
 
-**CSRF.** Token per sessione, confronto a tempo costante, obbligatorio su ogni POST.
+DB_HOST=10.10.0.10
+DB_PORT=3306
+DB_USER=utente_mysql
+DB_PASSWORD=password_mysql
+DB_NAME=gdavolio
 
-**Token di sessione.** `secrets.token_urlsafe(32)`, salvati lato server con
-scadenza a 30 minuti, cookie `HttpOnly` + `SameSite=Lax`. Nel database non
-finisce mai un token in chiaro: la verifica email usa l'impronta SHA-256.
+MAIL_SERVER=
+MAIL_PORT=587
+MAIL_USE_SSL=0
+MAIL_USERNAME=
+MAIL_PASSWORD=
+MAIL_SENDER=noreply@localhost
 
-**Immagini.** `LONGBLOB` con controllo dei magic bytes, non solo del MIME
-dichiarato. Limite 3 MB per file, 5 MB per richiesta.
+RATELIMIT_STORAGE_URI=memory://
+Le credenziali devono corrispondere a quelle effettivamente autorizzate sul server MySQL.
 
-**Schema.** 1:N (`ruoli` → `utenti`, `categorie` → `prodotti`), 1:1
-(`utenti` → `profili`), N:M (`prodotti` ↔ `tag`). Collation unica
-`utf8mb4_unicode_ci`.
+La configurazione email è facoltativa. Se il server SMTP non è configurato, il link di conferma dell'account viene mostrato nell'applicazione.
 
-**Audit.** Ogni mutazione scrive in `audit_log` con utente, azione, entità e dettaglio.
+Installazione e avvio
+1. Creazione dell'ambiente virtuale
+Windows:
 
-## Struttura
+bash
+python -m venv venv
+venv\Scripts\activate
+2. Installazione delle dipendenze
 
-- `sviluppo_web.py` — route e validazione
-- `DB_tool.py` — unico accesso al database
-- `sicurezza.py` — hashing e token
-- `email_tool.py` — invio SMTP
-- `dati.py` — contenuti del profilo aziendale
+bash
+pip install -r requirements.txt
+3. Configurazione del database
+Verificare che:
 
-## Limiti noti
+Il server MySQL sia attivo.
+Il database gdavolio sia disponibile.
+L'utente MySQL abbia i permessi necessari.
+Il PC riesca a raggiungere il server sulla porta 3306.
+Il file .env contenga i parametri corretti.
+4. Avvio dell'applicazione
 
-- I token di sessione vivono in memoria: un riavvio disconnette tutti.
-- `/immagine/<id>` richiede il login.
-- Le pagine `login.html` e `dashboard.html` hanno stile inline e non estendono
-  `base.html`; le altre sì. È un residuo da uniformare.
+bash
+python sviluppo_web.py
+5. Apertura della webapp
+Aprire il browser all'indirizzo:
+
+http://127.0.0.1:5000
+
+Sicurezza
+Il progetto implementa diverse misure di sicurezza:
+
+Hashing delle password tramite PBKDF2-HMAC-SHA256.
+Generazione di token casuali e impronte SHA-256.
+Protezione CSRF delle richieste che modificano i dati.
+Controllo degli accessi in base al ruolo.
+Query SQL parametrizzate per ridurre il rischio di SQL injection.
+Cookie di sessione con attributi HttpOnly e SameSite.
+Limitazione dei tentativi di accesso.
+Controllo del formato e del contenuto dei file immagine.
+Note operative
+Il database deve essere già predisposto.
+Non eseguire seed.py sul database scolastico contenente dati reali.
+Non eseguire script di popolamento o modifica del database senza aver prima verificato le operazioni effettuate.
+Conservare il file .env esclusivamente nell'ambiente locale.
+Per l'utilizzo sulla rete scolastica, verificare che il server MySQL consenta la connessione dal PC utilizzato.
+Avvio in ambiente locale
+L'applicazione è progettata per essere eseguita localmente tramite Flask e collegarsi al database MySQL presente sul server della rete scolastica.

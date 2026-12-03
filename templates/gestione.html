@@ -4,15 +4,21 @@
 <main class="dashboard">
   <section class="intestazione">
     <h1>Area gestore</h1>
-    <p>Operazioni CRUD su prodotti e utenti, con tracciamento delle attività.</p>
+    <p>CRUD prodotti, gestione utenti, moderazione recensioni e registro attività.</p>
+    <div class="azioni-riga" style="margin-top:14px">
+      <a class="bottone minore" href="{{ url_for('nuovo_prodotto') }}">Nuovo prodotto</a>
+      <a class="bottone minore" href="{{ url_for('nuovo_utente') }}">Nuovo utente</a>
+      <a class="bottone minore" href="{{ url_for('esporta_csv') }}">Esporta CSV</a>
+    </div>
   </section>
 
   <section class="riepilogo">
-    {% for etichetta, chiave in [("Prodotti", "prodotti"), ("Categorie", "categorie"),
-                                 ("Utenti", "utenti"), ("Voti", "voti"),
-                                 ("Immagini", "immagini")] %}
+    {% for etichetta, valore in [("Prodotti", statistiche.prodotti), ("Pubblicati", stati.pubblicato),
+                                 ("Bozze", stati.bozza), ("Archiviati", stati.archiviato),
+                                 ("Utenti", statistiche.utenti), ("Recensioni", statistiche.voti),
+                                 ("Immagini", statistiche.immagini)] %}
       <div class="statistica">
-        <div class="numero">{{ statistiche[chiave] or 0 }}</div>
+        <div class="numero">{{ valore or 0 }}</div>
         <div class="descrizione">{{ etichetta }}</div>
       </div>
     {% endfor %}
@@ -21,13 +27,13 @@
   <section class="pannello">
     <div class="testata-pannello">
       <h2>Prodotti</h2>
-      <a class="bottone" href="{{ url_for('nuovo_prodotto') }}">Nuovo prodotto</a>
+      <span class="minore">Solo i pubblicati sono visibili agli utenti</span>
     </div>
     <div class="tabella-wrapper">
       <table>
         <thead>
           <tr><th>ID</th><th>Nome</th><th>Categoria</th><th>Prezzo</th>
-              <th>Voti</th><th>Azioni</th></tr>
+              <th>Stato</th><th>Voti</th><th>Azioni</th></tr>
         </thead>
         <tbody>
           {% for p in prodotti %}
@@ -36,10 +42,22 @@
               <td>{{ p.nome }}</td>
               <td>{{ p.categoria }}</td>
               <td>{{ "%.2f"|format(p.prezzo) }} €</td>
+              <td><span class="badge stato-{{ p.stato }}">{{ p.stato }}</span></td>
               <td>{{ p.voti }}</td>
               <td class="azioni-riga">
                 <a class="minore" href="{{ url_for('prodotto', prodotto_id=p.id) }}">Vedi</a>
                 <a class="minore" href="{{ url_for('modifica_prodotto', prodotto_id=p.id) }}">Modifica</a>
+
+                {% for valore in ["pubblicato", "archiviato"] %}
+                  {% if p.stato != valore %}
+                    <form method="POST" action="{{ url_for('cambia_stato', prodotto_id=p.id) }}">
+                      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                      <input type="hidden" name="stato" value="{{ valore }}">
+                      <button type="submit" class="minore">{{ valore|capitalize }}</button>
+                    </form>
+                  {% endif %}
+                {% endfor %}
+
                 <form method="POST" action="{{ url_for('elimina_prodotto', prodotto_id=p.id) }}"
                       class="elimina" data-nome="{{ p.nome }}">
                   <input type="hidden" name="csrf" value="{{ csrf_token }}">
@@ -48,7 +66,38 @@
               </td>
             </tr>
           {% else %}
-            <tr><td colspan="6">Nessun prodotto.</td></tr>
+            <tr><td colspan="7">Nessun prodotto.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pannello">
+    <h2>Moderazione recensioni</h2>
+    <div class="tabella-wrapper">
+      <table>
+        <thead>
+          <tr><th>Quando</th><th>Utente</th><th>Prodotto</th><th>Voto</th><th>Commento</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for v in recensioni %}
+            <tr>
+              <td>{{ v.creato_il }}</td>
+              <td>{{ v.utente }}</td>
+              <td><a href="{{ url_for('prodotto', prodotto_id=v.prodotto_id) }}">{{ v.prodotto }}</a></td>
+              <td class="stelle">{{ "★" * v.stelle }}</td>
+              <td>{{ v.commento }}</td>
+              <td>
+                <form method="POST" action="{{ url_for('elimina_voto_admin', voto_id=v.id) }}"
+                      class="elimina" data-nome="questa recensione">
+                  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                  <button type="submit" class="pericolo">Elimina</button>
+                </form>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6">Nessuna recensione.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -76,9 +125,9 @@
                 <form method="POST" action="{{ url_for('cambia_ruolo', utente_id=u.id) }}">
                   <input type="hidden" name="csrf" value="{{ csrf_token }}">
                   <input type="hidden" name="ruolo"
-                         value="{{ 'base' if u.ruolo == 'gestore' else 'gestore' }}">
+                         value="{{ 'utente' if u.ruolo == 'gestore' else 'gestore' }}">
                   <button type="submit" class="minore">
-                    {{ "Rendi base" if u.ruolo == "gestore" else "Rendi gestore" }}
+                    {{ "Rendi utente" if u.ruolo == "gestore" else "Rendi gestore" }}
                   </button>
                 </form>
                 <form method="POST" action="{{ url_for('elimina_utente', utente_id=u.id) }}"

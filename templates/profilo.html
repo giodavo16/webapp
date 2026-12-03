@@ -4,6 +4,7 @@
 <main class="dashboard">
   <section class="intestazione">
     <h1>Il mio profilo</h1>
+    <p>Dati anagrafici, presentazione e sicurezza dell'account.</p>
   </section>
 
   <section class="pannello">
@@ -21,26 +22,19 @@
       <div class="campo">
         <label for="telefono">Telefono</label>
         <input type="text" id="telefono" name="telefono" maxlength="30"
-               value="{{ utente.telefono or '' if utente else '' }}">
+               value="{{ utente.telefono or '' }}">
       </div>
 
       <div class="campo">
         <label for="citta">Città</label>
         <input type="text" id="citta" name="citta" maxlength="80"
-               value="{{ utente.citta or '' if utente else '' }}">
+               value="{{ utente.citta or '' }}">
       </div>
 
       <div class="campo campo-presentazione">
         <label for="bio">Presentazione aziendale</label>
-
-        <textarea
-            id="bio"
-            name="bio"
-            rows="8"
-            maxlength="2000"
-            placeholder="Racconta qualcosa di te, della tua azienda, dei servizi offerti e delle tue attività..."
-        >{{ utente.bio or '' if utente else '' }}</textarea>
-
+        <textarea id="bio" name="bio" rows="8" maxlength="2000"
+                  placeholder="Racconta la tua attività, i servizi offerti...">{{ utente.bio or '' }}</textarea>
         <small>Descrivi la tua attività in modo chiaro e dettagliato.</small>
       </div>
 
@@ -48,10 +42,60 @@
         <label for="immagine">Immagine avatar</label>
         <input type="file" id="immagine" name="immagine"
                accept="image/png,image/jpeg,image/gif,image/webp">
+        <small>PNG, JPEG, GIF o WEBP, massimo 3 MB.</small>
       </div>
 
       <button type="submit">Salva profilo</button>
     </form>
+  </section>
+
+  <section class="pannello">
+    <h2>Sicurezza</h2>
+    <p class="sottotitolo">Il cambio password chiude tutte le sessioni attive.</p>
+
+    <form method="POST" action="{{ url_for('cambia_password') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+
+      <div class="campo">
+        <label for="attuale">Password attuale</label>
+        <div class="con-password">
+          <input type="password" id="attuale" name="attuale" required>
+          <button type="button" class="occhio" data-mostra="attuale"
+                  aria-pressed="false" aria-label="Mostra password">Mostra</button>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="nuova">Nuova password</label>
+        <div class="con-password">
+          <input type="password" id="nuova" name="nuova" required minlength="8">
+          <button type="button" class="occhio" data-mostra="nuova"
+                  aria-pressed="false" aria-label="Mostra password">Mostra</button>
+        </div>
+        <div class="misuratore"><span id="robustezza"></span></div>
+      </div>
+
+      <div class="campo">
+        <label for="conferma">Ripeti la nuova password</label>
+        <input type="password" id="conferma" name="conferma" required minlength="8">
+      </div>
+
+      <button type="submit">Cambia password</button>
+    </form>
+  </section>
+
+  <section class="pannello">
+    <h2>Le mie recensioni ({{ miei_voti|length }})</h2>
+    {% for v in miei_voti %}
+      <div class="commento">
+        <a href="{{ url_for('prodotto', prodotto_id=v.prodotto_id) }}"><strong>{{ v.nome }}</strong></a>
+        <span class="stelle">{{ "★" * v.stelle }}</span>
+        <span class="minore"> · {{ v.creato_il }}</span>
+        {% if v.commento %}<p>{{ v.commento }}</p>{% endif %}
+      </div>
+    {% else %}
+      <p class="nessun-risultato">Non hai ancora recensito nessun prodotto.</p>
+    {% endfor %}
   </section>
 </main>
 {% endblock %}

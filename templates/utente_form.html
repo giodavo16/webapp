@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block titolo %}Nuovo utente{% endblock %}
+{% block contenuto %}
+<main class="dashboard">
+  <a class="minore" href="{{ url_for('gestione') }}">← Torna all'area gestore</a>
+
+  <section class="pannello">
+    <h1>Nuovo utente</h1>
+    <p class="sottotitolo">
+      L'account viene creato dal gestore: è lui a decidere il ruolo, non l'utente.
+    </p>
+
+    <form method="POST" action="{{ url_for('nuovo_utente') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+
+      <div class="campo">
+        <label for="nome">Nome e cognome</label>
+        <input type="text" id="nome" name="nome" required minlength="3" maxlength="120"
+               value="{{ nome or '' }}">
+      </div>
+
+      <div class="campo">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required maxlength="160"
+               value="{{ email or '' }}">
+      </div>
+
+      <div class="campo">
+        <label for="ruolo">Ruolo *</label>
+        <select id="ruolo" name="ruolo" required>
+          <option value="utente" {% if (ruolo or 'utente') == 'utente' %}selected{% endif %}>
+            Utente — consulta il catalogo e vota
+          </option>
+          <option value="gestore" {% if ruolo == 'gestore' %}selected{% endif %}>
+            Gestore — amministra prodotti, utenti e recensioni
+          </option>
+        </select>
+        <small>Il ruolo è modificabile in seguito dall'elenco utenti.</small>
+      </div>
+
+      <div class="campo">
+        <label for="password">Password provvisoria</label>
+        <div class="con-password">
+          <input type="password" id="password" name="password" required minlength="8">
+          <button type="button" class="occhio" data-mostra="password"
+                  aria-pressed="false" aria-label="Mostra password">Mostra</button>
+        </div>
+        <div class="misuratore"><span id="robustezza"></span></div>
+        <small>Minimo 8 caratteri, con almeno una lettera e un numero.</small>
+      </div>
+
+      <div class="campo">
+        <label for="conferma">Ripeti la password</label>
+        <input type="password" id="conferma" name="conferma" required minlength="8">
+      </div>
+
+      <div class="campo checkbox" style="display:flex;gap:10px;align-items:center">
+        <input type="checkbox" id="verifica_subito" name="verifica_subito" checked>
+        <label for="verifica_subito" style="margin:0;font-weight:400">
+          Considera l'account già verificato (salta la conferma email)
+        </label>
+      </div>
+
+      <div class="azioni-riga">
+        <button type="submit">Crea utente</button>
+        <a class="bottone minore" href="{{ url_for('gestione') }}">Annulla</a>
+      </div>
+    </form>
+  </section>
+</main>
+{% endblock %}

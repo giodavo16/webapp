@@ -3,14 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block titolo %}{{ azienda.ragione_sociale }}{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/stile.css') }}">
 </head>
 <body>
+  <a class="salta" href="#contenuto">Salta al contenuto</a>
+
   {% include "partials/_navbar.html" %}
 
-  <div class="avvisi" id="avvisi">
+  <div class="avvisi" id="avvisi" role="status" aria-live="polite">
     {% with messaggi = get_flashed_messages(with_categories=true) %}
       {% for categoria, testo in messaggi %}
         <div class="avviso {{ categoria }}">{{ testo }}</div>
@@ -18,7 +21,9 @@
     {% endwith %}
   </div>
 
-  {% block contenuto %}{% endblock %}
+  <div id="contenuto">
+    {% block contenuto %}{% endblock %}
+  </div>
 
   <footer>
     Documento informativo interno — {{ azienda.ragione_sociale }} ·

@@ -12,6 +12,15 @@
         <h1>Link non valido</h1>
         <p class="sottotitolo">Il link è scaduto o già utilizzato. Registrati di nuovo.</p>
         <a class="bottone" href="{{ url_for('registrazione') }}">Registrati</a>
+        <hr style="margin:24px 0;border:0;border-top:1px solid #e2e5ec">
+        <p class="sottotitolo">Hai già creato l'account e ti serve un nuovo link?</p>
+        <form method="POST" action="{{ url_for('invia_conferma') }}">
+          <div class="campo">
+            <label for="email-conferma">Email</label>
+            <input type="email" id="email-conferma" name="email" required>
+          </div>
+          <button type="submit">Invia di nuovo il link</button>
+        </form>
       {% endif %}
     {% else %}
       {% if inviata %}

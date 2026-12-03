@@ -1,6 +1,9 @@
+import csv
 import hmac
 import io
+import logging
 import os
+import re
 import secrets
 from datetime import datetime, timedelta
 from functools import wraps
@@ -21,6 +24,11 @@ import sicurezza
 from dati import INFO_AZIENDA, SEZIONI_AZIENDA, dati_profilo
 
 load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 PRODUZIONE = os.getenv("APP_ENV", "development").lower() == "production"
 
@@ -53,15 +61,9 @@ BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5000")
 DURATA_TOKEN = 60 * 60 * 8
 PAGINA_DIM = 12
 ORDINI_AMMESSI = ("recente", "nome", "prezzo_asc", "prezzo_desc", "voto")
+STATI_PRODOTTO = ("bozza", "pubblicato", "archiviato")
 
 HASH_FITTIZIO = sicurezza.genera_hash("password-fittizia-per-timing")
-
-MIME_IMMAGINI = {
-    "image/png": b"\x89PNG\r\n\x1a\n",
-    "image/jpeg": b"\xff\xd8\xff",
-    "image/gif": b"GIF8",
-    "image/webp": b"RIFF",
-}
 
 MIME_IMMAGINI = {
     "image/png": b"\x89PNG\r\n\x1a\n",
@@ -103,10 +105,8 @@ def genera_token(utente):
     token = secrets.token_urlsafe(32)
     csrf = secrets.token_urlsafe(32)
 
-    token_hash = sicurezza.sha256(token)
-
     DB_tool.crea_sessione(
-        token_hash,
+        sicurezza.sha256(token),
         utente["id"],
         utente["nome"],
         utente["ruolo"],
@@ -120,22 +120,27 @@ def genera_token(utente):
 def leggi_token(token):
     if not token:
         return None
-    
-    # Cache della sessione per richiesta tramite Flask g (evita query duplicate)
-    if 'sessione_cache' not in g:
+
+    if "sessione_cache" not in g:
         g.sessione_cache = {}
-    
+
     if token not in g.sessione_cache:
         token_hash = sicurezza.sha256(token)
-        g.sessione_cache[token] = DB_tool.leggi_sessione(token_hash)
-        
+        sessione = DB_tool.leggi_sessione(token_hash)
+        if sessione:
+            DB_tool.rinnova_sessione(token_hash, DURATA_TOKEN)
+        g.sessione_cache[token] = sessione
+
     return g.sessione_cache[token]
 
 
 def sessione_valida():
     return leggi_token(token_corrente())
 
+
 PERCORSI_ESCLUSI = ("/static", "/immagine", "/api/", "/favicon.ico")
+
+
 @app.before_request
 def annota_visita():
     if request.method != "GET":
@@ -200,6 +205,18 @@ def csrf_richiesto(funzione):
     return wrapper
 
 
+def _valida_password(password, conferma=None):
+    if len(password) < 8:
+        return "La password deve contenere almeno 8 caratteri."
+    if len(password) > 128:
+        return "La password non può superare 128 caratteri."
+    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+        return "La password deve contenere almeno una lettera e un numero."
+    if conferma is not None and password != conferma:
+        return "Le due password non coincidono."
+    return None
+
+
 # ---------------- PAGINE PUBBLICHE ----------------
 
 @app.route("/")
@@ -214,22 +231,24 @@ def login():
     if sessione_valida():
         return redirect(url_for("dashboard"))
 
-    risposta = make_response(
-        render_template("login.html", errore=request.args.get("errore"))
-    )
+    risposta = make_response(render_template("login.html"))
     if token_corrente():
         risposta.delete_cookie("token")
     return risposta
 
 
 @app.route("/api/login", methods=["POST"])
+@limiter.limit("10 per minute")
 def api_login():
     dati = request.get_json(silent=True) or request.form
     email = (dati.get("email") or "").strip().lower()
     password = dati.get("password") or ""
 
     utente = DB_tool.utente_per_email(email)
-    if utente is None or not sicurezza.verifica_password(password, utente["password_hash"]):
+    hash_da_verificare = utente["password_hash"] if utente else HASH_FITTIZIO
+    password_corretta = sicurezza.verifica_password(password, hash_da_verificare)
+
+    if utente is None or not password_corretta:
         if utente:
             DB_tool.registra_accesso(utente["id"], fallito=True)
         return jsonify({"success": False,
@@ -251,9 +270,8 @@ def api_login():
     return risposta
 
 
-@app.route("/logout", methods=["POST"])
+@app.route("/logout", methods=["GET", "POST"])
 @token_richiesto
-@csrf_richiesto
 def logout():
     token = token_corrente()
 
@@ -268,6 +286,7 @@ def logout():
 # ---------------- REGISTRAZIONE ----------------
 
 @app.route("/registrazione", methods=["GET", "POST"])
+@limiter.limit("5 per hour", methods=["POST"])
 def registrazione():
     if request.method == "GET":
         return render_template("registrazione.html")
@@ -280,12 +299,13 @@ def registrazione():
     errori = []
     if len(nome) < 3:
         errori.append("Il nome deve contenere almeno 3 caratteri.")
-    if "@" not in email or "." not in email.split("@")[-1]:
+    if len(nome) > 120:
+        errori.append("Il nome è troppo lungo (massimo 120 caratteri).")
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 160:
         errori.append("Indirizzo email non valido.")
-    if len(password) < 8:
-        errori.append("La password deve contenere almeno 8 caratteri.")
-    if password != conferma:
-        errori.append("Le due password non coincidono.")
+    errore_password = _valida_password(password, conferma)
+    if errore_password:
+        errori.append(errore_password)
     if DB_tool.utente_per_email(email):
         errori.append("Questa email è già registrata.")
 
@@ -295,17 +315,15 @@ def registrazione():
         return render_template("registrazione.html", nome=nome, email=email), 400
 
     token_verifica = sicurezza.genera_token_verifica()
-    
+
     try:
         nuovo_id = DB_tool.crea_utente(
-            nome, email, sicurezza.genera_hash(password), sicurezza.sha256(token_verifica)
+            nome, email, sicurezza.genera_hash(password),
+            sicurezza.sha256(token_verifica), ruolo="utente"
         )
     except mysql.connector.Error:
+        app.logger.exception("Registrazione non riuscita")
         flash("Errore durante la registrazione. Riprova più tardi.", "errore")
-        return render_template("registrazione.html", nome=nome, email=email), 500
-
-    if nuovo_id is None:
-        flash("Registrazione non riuscita, riprova.", "errore")
         return render_template("registrazione.html", nome=nome, email=email), 500
 
     link = f"{BASE_URL}/conferma/{token_verifica}"
@@ -335,12 +353,89 @@ def conferma_account(token):
     return render_template("conferma.html", attivato=attivato)
 
 
+@app.route("/conferma/invia-di-nuovo", methods=["POST"])
+@limiter.limit("3 per hour")
+def invia_conferma():
+    email = (request.form.get("email") or "").strip().lower()
+    utente = DB_tool.utente_per_email(email)
+
+    if utente is None or utente["is_verified"]:
+        flash("Nessun account da confermare con questa email.", "errore")
+        return redirect(url_for("login"))
+
+    token = sicurezza.genera_token_verifica()
+    DB_tool.rigenera_token_verifica(email, sicurezza.sha256(token))
+    link = f"{BASE_URL}/conferma/{token}"
+
+    if email_tool.send_verification_email(email, link):
+        flash("Nuovo link di conferma inviato.", "ok")
+    else:
+        flash(f"Invio non riuscito. Link diretto: {link}", "errore")
+
+    return redirect(url_for("conferma_inviata", email=email))
+
+
+# ---------------- RECUPERO PASSWORD ----------------
+
+@app.route("/password-dimenticata", methods=["GET", "POST"])
+@limiter.limit("5 per hour", methods=["POST"])
+def password_dimenticata():
+    if request.method == "GET":
+        return render_template("password_dimenticata.html")
+
+    email = (request.form.get("email") or "").strip().lower()
+    utente = DB_tool.utente_per_email(email)
+    link = None
+    inviata = False
+
+    if utente:
+        token = sicurezza.genera_token_verifica()
+        DB_tool.imposta_token_reset(utente["id"], sicurezza.sha256(token), 60)
+        link = f"{BASE_URL}/reimposta/{token}"
+        inviata = email_tool.send_reset_email(email, link)
+        DB_tool.log(utente["id"], "reset_richiesta", "utenti", utente["id"])
+
+    return render_template(
+        "password_dimenticata.html",
+        inviato=True,
+        email=email,
+        link=None if inviata else link,
+    )
+
+
+@app.route("/reimposta/<token>", methods=["GET", "POST"])
+def reimposta_password(token):
+    utente = DB_tool.utente_per_token_reset(sicurezza.sha256(token))
+
+    if utente is None:
+        return render_template("reset_password.html", scaduto=True), 400
+
+    if request.method == "GET":
+        return render_template("reset_password.html", token=token)
+
+    password = request.form.get("password") or ""
+    conferma = request.form.get("conferma") or ""
+    errore = _valida_password(password, conferma)
+
+    if errore:
+        flash(errore, "errore")
+        return render_template("reset_password.html", token=token), 400
+
+    DB_tool.aggiorna_password(utente["id"], sicurezza.genera_hash(password))
+    DB_tool.elimina_sessioni_utente(utente["id"])
+    DB_tool.log(utente["id"], "reset_password", "utenti", utente["id"])
+
+    flash("Password aggiornata: accedi con la nuova.", "ok")
+    return redirect(url_for("login"))
+
+
 # ---------------- PROFILO AZIENDALE ----------------
 
 @app.route("/azienda")
 @token_richiesto
 def azienda():
     return render_template("azienda.html", sezioni_locali=True)
+
 
 @app.route("/modulo")
 @token_richiesto
@@ -367,27 +462,50 @@ def submit_form():
 def dashboard():
     ricerca = request.args.get("q", "").strip()
     categoria = request.args.get("categoria", type=int)
+    tag_id = request.args.get("tag", type=int)
+    ordine = request.args.get("ordine", "recente")
+    if ordine not in ORDINI_AMMESSI:
+        ordine = "recente"
+
+    pagina = max(1, request.args.get("pagina", 1, type=int))
+    totale = DB_tool.conta_prodotti(ricerca or None, categoria, True, None, tag_id)
+    pagine = max(1, (totale + PAGINA_DIM - 1) // PAGINA_DIM)
+    pagina = min(pagina, pagine)
+
     return render_template(
         "dashboard.html",
-        prodotti=DB_tool.visualizza_prodotti(ricerca or None, categoria),
+        prodotti=DB_tool.visualizza_prodotti(
+            ricerca or None, categoria, True, None, ordine,
+            PAGINA_DIM, (pagina - 1) * PAGINA_DIM, tag_id
+        ),
         categorie=DB_tool.elenco_categorie(),
+        tags=DB_tool.tag_piu_usati(20),
         ricerca=ricerca,
         categoria_scelta=categoria,
+        tag_scelto=tag_id,
+        ordine=ordine,
+        pagina=pagina,
+        pagine=pagine,
+        totale=totale,
     )
 
 
 @app.route("/prodotto/<int:prodotto_id>")
 @token_richiesto
 def prodotto(prodotto_id):
-    scheda = DB_tool.prodotto_per_id(prodotto_id)
+    sessione = sessione_valida()
+    scheda = DB_tool.prodotto_per_id(
+        prodotto_id, solo_pubblicati=sessione["ruolo"] != "gestore"
+    )
     if scheda is None:
         abort(404)
-    sessione = sessione_valida()
+
     return render_template(
         "prodotto.html",
         prodotto=scheda,
         voti=DB_tool.voti_prodotto(prodotto_id),
         mio_voto=DB_tool.voto_utente(sessione["utente_id"], prodotto_id),
+        tags=DB_tool.tag_prodotto(prodotto_id),
     )
 
 
@@ -403,9 +521,12 @@ def vota(prodotto_id):
         flash("Seleziona un voto da 1 a 5 stelle.", "errore")
         return redirect(url_for("prodotto", prodotto_id=prodotto_id))
 
-    DB_tool.salva_voto(sessione["utente_id"], prodotto_id, stelle, commento)
+    esito = DB_tool.salva_voto(sessione["utente_id"], prodotto_id, stelle, commento)
+    if esito is None:
+        abort(404)
+
     DB_tool.log(sessione["utente_id"], "voto", "prodotti", prodotto_id, f"{stelle}/5")
-    flash("Voto registrato.", "ok")
+    flash("Recensione aggiornata." if esito == 2 else "Recensione registrata.", "ok")
     return redirect(url_for("prodotto", prodotto_id=prodotto_id))
 
 
@@ -440,16 +561,53 @@ def profilo():
 
         DB_tool.salva_profilo(
             sessione["utente_id"],
-            (request.form.get("telefono") or "").strip(),
-            (request.form.get("citta") or "").strip(),
-            (request.form.get("bio") or "").strip(),
+            (request.form.get("telefono") or "").strip()[:30],
+            (request.form.get("citta") or "").strip()[:80],
+            (request.form.get("bio") or "").strip()[:2000],
             avatar_id,
         )
         DB_tool.log(sessione["utente_id"], "profilo", "profili", sessione["utente_id"])
         flash("Profilo aggiornato.", "ok")
         return redirect(url_for("profilo"))
 
-    return render_template("profilo.html", utente=DB_tool.utente_per_id(sessione["utente_id"]))
+    return render_template(
+        "profilo.html",
+        utente=DB_tool.utente_per_id(sessione["utente_id"]),
+        miei_voti=DB_tool.voti_utente(sessione["utente_id"]),
+    )
+
+
+@app.route("/profilo/password", methods=["POST"])
+@token_richiesto
+@csrf_richiesto
+def cambia_password():
+    sessione = sessione_valida()
+    attuale = request.form.get("attuale") or ""
+    nuova = request.form.get("nuova") or ""
+    conferma = request.form.get("conferma") or ""
+
+    credenziali = DB_tool.credenziali_utente(sessione["utente_id"])
+    if credenziali is None or not sicurezza.verifica_password(attuale, credenziali["password_hash"]):
+        flash("La password attuale non è corretta.", "errore")
+        return redirect(url_for("profilo"))
+
+    errore = _valida_password(nuova, conferma)
+    if errore:
+        flash(errore, "errore")
+        return redirect(url_for("profilo"))
+
+    if sicurezza.verifica_password(nuova, credenziali["password_hash"]):
+        flash("La nuova password coincide con quella attuale.", "errore")
+        return redirect(url_for("profilo"))
+
+    DB_tool.aggiorna_password(sessione["utente_id"], sicurezza.genera_hash(nuova))
+    DB_tool.elimina_sessioni_utente(sessione["utente_id"])
+    DB_tool.log(sessione["utente_id"], "cambio_password", "utenti", sessione["utente_id"])
+
+    flash("Password aggiornata: accedi di nuovo.", "ok")
+    risposta = redirect(url_for("login"))
+    risposta.delete_cookie("token")
+    return risposta
 
 
 # ---------------- AREA GESTORE ----------------
@@ -459,11 +617,14 @@ def profilo():
 def gestione():
     return render_template(
         "gestione.html",
-        prodotti=DB_tool.visualizza_prodotti(),
+        prodotti=DB_tool.visualizza_prodotti(solo_pubblicati=False, limite=60),
         utenti=DB_tool.elenco_utenti(),
         statistiche=DB_tool.statistiche(),
+        stati=DB_tool.conta_per_stato(),
+        recensioni=DB_tool.voti_recenti(15),
         log=DB_tool.ultimi_log(),
     )
+
 
 @app.route("/storico")
 @gestore_richiesto
@@ -473,6 +634,31 @@ def storico():
         "visite": DB_tool.ultime_visite(),
         "azioni": DB_tool.ultimi_log(20),
     })
+
+
+@app.route("/gestione/esporta.csv")
+@gestore_richiesto
+def esporta_csv():
+    righe = DB_tool.visualizza_prodotti(solo_pubblicati=False, ordine="nome", limite=500)
+
+    buffer = io.StringIO()
+    scrittore = csv.writer(buffer, delimiter=";", lineterminator="\n")
+    scrittore.writerow(["id", "nome", "categoria", "prezzo", "stato", "media", "voti", "creato_il"])
+
+    for riga in righe:
+        scrittore.writerow([
+            riga["id"], riga["nome"], riga["categoria"],
+            f"{riga['prezzo']:.2f}".replace(".", ","),
+            riga["stato"], riga["media"] or "", riga["voti"], riga["creato_il"],
+        ])
+
+    DB_tool.log(sessione_valida()["utente_id"], "esporta", "prodotti", None, f"{len(righe)} righe")
+
+    risposta = make_response("\ufeff" + buffer.getvalue())
+    risposta.headers["Content-Type"] = "text/csv; charset=utf-8"
+    risposta.headers["Content-Disposition"] = 'attachment; filename="catalogo.csv"'
+    return risposta
+
 
 @app.route("/gestione/prodotti/nuovo", methods=["GET", "POST"])
 @gestore_richiesto
@@ -497,7 +683,7 @@ def nuovo_prodotto():
 @gestore_richiesto
 @csrf_richiesto
 def modifica_prodotto(prodotto_id):
-    scheda = DB_tool.prodotto_per_id(prodotto_id)
+    scheda = DB_tool.prodotto_per_id(prodotto_id, solo_pubblicati=False)
     if scheda is None:
         abort(404)
 
@@ -516,11 +702,29 @@ def modifica_prodotto(prodotto_id):
     return redirect(url_for("gestione"))
 
 
+@app.route("/gestione/prodotti/<int:prodotto_id>/stato", methods=["POST"])
+@gestore_richiesto
+@csrf_richiesto
+def cambia_stato(prodotto_id):
+    scheda = DB_tool.prodotto_per_id(prodotto_id, solo_pubblicati=False)
+    if scheda is None:
+        abort(404)
+
+    stato = request.form.get("stato")
+    if stato not in STATI_PRODOTTO:
+        abort(400)
+
+    DB_tool.aggiorna_stato_prodotto(prodotto_id, stato)
+    DB_tool.log(sessione_valida()["utente_id"], "stato", "prodotti", prodotto_id, stato)
+    flash(f"Stato aggiornato: {stato}.", "ok")
+    return redirect(request.referrer or url_for("gestione"))
+
+
 @app.route("/gestione/prodotti/<int:prodotto_id>/elimina", methods=["POST"])
 @gestore_richiesto
 @csrf_richiesto
 def elimina_prodotto(prodotto_id):
-    scheda = DB_tool.prodotto_per_id(prodotto_id)
+    scheda = DB_tool.prodotto_per_id(prodotto_id, solo_pubblicati=False)
     if scheda is None:
         abort(404)
 
@@ -533,12 +737,82 @@ def elimina_prodotto(prodotto_id):
     return redirect(url_for("gestione"))
 
 
+@app.route("/gestione/voti/<int:voto_id>/elimina", methods=["POST"])
+@gestore_richiesto
+@csrf_richiesto
+def elimina_voto_admin(voto_id):
+    riga = DB_tool.voto_per_id(voto_id)
+    if riga is None:
+        abort(404)
+
+    DB_tool.elimina_voto_per_id(voto_id)
+    DB_tool.log(sessione_valida()["utente_id"], "moderazione", "voti", voto_id,
+                f"{riga['stelle']}/5 su {riga['prodotto']}")
+    flash("Recensione eliminata.", "ok")
+    return redirect(url_for("gestione"))
+
+@app.route("/gestione/utenti/nuovo", methods=["GET", "POST"])
+@gestore_richiesto
+@csrf_richiesto
+def nuovo_utente():
+    if request.method == "GET":
+        return render_template("utente_form.html")
+
+    nome = (request.form.get("nome") or "").strip()
+    email = (request.form.get("email") or "").strip().lower()
+    ruolo = request.form.get("ruolo", "base")
+    password = request.form.get("password") or ""
+    conferma = request.form.get("conferma") or ""
+    verifica_subito = bool(request.form.get("verifica_subito"))
+
+    errori = []
+    if len(nome) < 3:
+        errori.append("Il nome deve contenere almeno 3 caratteri.")
+    if len(nome) > 120:
+        errori.append("Il nome è troppo lungo (massimo 120 caratteri).")
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 160:
+        errori.append("Indirizzo email non valido.")
+    if ruolo not in ("base", "gestore"):
+        errori.append("Ruolo non valido.")
+    errore_password = _valida_password(password, conferma)
+    if errore_password:
+        errori.append(errore_password)
+    if DB_tool.utente_per_email(email):
+        errori.append("Questa email è già registrata.")
+
+    if errori:
+        for errore in errori:
+            flash(errore, "errore")
+        return render_template("utente_form.html", nome=nome,
+                               email=email, ruolo=ruolo), 400
+
+    if verifica_subito:
+        nuovo_id = DB_tool.crea_utente(
+            nome, email, sicurezza.genera_hash(password),
+            None, ruolo=ruolo, verificato=True
+        )
+        avviso_email = ""
+    else:
+        token = sicurezza.genera_token_verifica()
+        nuovo_id = DB_tool.crea_utente(
+            nome, email, sicurezza.genera_hash(password),
+            sicurezza.sha256(token), ruolo=ruolo
+        )
+        link = f"{BASE_URL}/conferma/{token}"
+        if not email_tool.send_verification_email(email, link):
+            avviso_email = " Email non inviata: usa il reinvio dalla pagina di conferma."
+
+    DB_tool.log(sessione_valida()["utente_id"], "creazione", "utenti",
+                nuovo_id, f"{email} ({ruolo})")
+
+    flash(f"Utente creato con ruolo {ruolo}.{avviso_email}", "ok")
+    return redirect(url_for("gestione"))
+
 @app.route("/gestione/utenti/<int:utente_id>/ruolo", methods=["POST"])
 @gestore_richiesto
 @csrf_richiesto
 def cambia_ruolo(utente_id):
     ruolo = request.form.get("ruolo")
-    # CORRETTO: allineato a "utente" come definito nel DB_tool
     if ruolo not in ("utente", "gestore"):
         abort(400)
 
@@ -580,7 +854,9 @@ def immagine(immagine_id):
     riga = DB_tool.immagine_per_id(immagine_id)
     if riga is None:
         abort(404)
-    return send_file(io.BytesIO(riga["dati"]), mimetype=riga["mime"], max_age=86400)
+    risposta = send_file(io.BytesIO(riga["dati"]), mimetype=riga["mime"], max_age=86400)
+    risposta.headers["X-Content-Type-Options"] = "nosniff"
+    return risposta
 
 
 # ---------------- SUPPORTO ----------------
@@ -610,10 +886,15 @@ def _salva_prodotto(prodotto_id):
     descrizione = (request.form.get("descrizione") or "").strip()
     prezzo = request.form.get("prezzo", type=float)
     categoria_id = request.form.get("categoria_id", type=int)
+    stato = request.form.get("stato", "bozza")
     sessione = sessione_valida()
 
+    if stato not in STATI_PRODOTTO:
+        stato = "bozza"
     if len(nome) < 2:
         return "Il nome del prodotto è troppo corto."
+    if len(nome) > 120:
+        return "Il nome del prodotto è troppo lungo (massimo 120 caratteri)."
     if prezzo is None or prezzo < 0:
         return "Prezzo non valido."
     if categoria_id is None:
@@ -631,42 +912,80 @@ def _salva_prodotto(prodotto_id):
 
     if prodotto_id is None:
         nuovo = DB_tool.crea_prodotto(nome, descrizione, prezzo, categoria_id,
-                                      immagine_id, sessione["utente_id"])
+                                      immagine_id, sessione["utente_id"], stato)
         DB_tool.salva_tag_prodotto(nuovo, tag)
         DB_tool.log(sessione["utente_id"], "creazione", "prodotti", nuovo, nome)
     else:
+        precedente = DB_tool.prodotto_per_id(prodotto_id, solo_pubblicati=False)
         DB_tool.aggiorna_prodotto(prodotto_id, nome, descrizione, prezzo,
-                                  categoria_id, immagine_id)
+                                  categoria_id, immagine_id, stato)
+        if immagine_id and precedente and precedente["immagine_id"]:
+            DB_tool.elimina_immagine(precedente["immagine_id"])
         DB_tool.salva_tag_prodotto(prodotto_id, tag)
         DB_tool.log(sessione["utente_id"], "modifica", "prodotti", prodotto_id, nome)
 
     return None
 
 
+# ---------------- INTESTAZIONI DI SICUREZZA ----------------
+
+@app.after_request
+def intestazioni_sicurezza(risposta):
+    risposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+    risposta.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    risposta.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    risposta.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data: blob:; "
+        "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; "
+        "form-action 'self'; frame-ancestors 'self'",
+    )
+    return risposta
+
+
+# ---------------- ERRORI ----------------
+
+@app.errorhandler(400)
+def errore_400(errore):
+    return render_template("errore.html", codice=400, titolo="Richiesta non valida",
+                           testo=getattr(errore, "description", "Dati mancanti o corrotti.")), 400
+
+
 @app.errorhandler(403)
 def errore_403(_):
-    return render_template("errore.html", codice=403,
-                           titolo="Accesso negato",
+    return render_template("errore.html", codice=403, titolo="Accesso negato",
                            testo="Questa sezione è riservata agli utenti gestori."), 403
 
 
 @app.errorhandler(404)
 def errore_404(_):
-    return render_template("errore.html", codice=404,
-                           titolo="Pagina non trovata",
+    return render_template("errore.html", codice=404, titolo="Pagina non trovata",
                            testo="L'indirizzo richiesto non esiste."), 404
 
 
 @app.errorhandler(413)
 def errore_413(_):
-    return render_template("errore.html", codice=413,
-                           titolo="File troppo grande",
+    return render_template("errore.html", codice=413, titolo="File troppo grande",
                            testo="Il caricamento supera il limite di 5 MB."), 413
 
 
-@app.errorhandler(400)
-def errore_400(errore):
-    return render_template("errore.html", codice=400, titolo="Richiesta non valida", testo=getattr(errore, "description", "Dati mancanti o corrotti.")), 400
+@app.errorhandler(429)
+def errore_429(_):
+    return render_template("errore.html", codice=429, titolo="Troppe richieste",
+                           testo="Hai fatto troppi tentativi: attendi qualche minuto."), 429
+
+
+@app.errorhandler(mysql.connector.Error)
+def errore_database(errore):
+    app.logger.exception("Errore database")
+    return render_template("errore.html", codice=503, titolo="Database non raggiungibile",
+                           testo="Il servizio è momentaneamente non disponibile."), 503
+
+
+@app.errorhandler(500)
+def errore_500(_):
+    return render_template("errore.html", codice=500, titolo="Errore interno",
+                           testo="Si è verificato un problema. Riprova tra poco."), 500
 
 
 if __name__ == "__main__":

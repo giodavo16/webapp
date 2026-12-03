@@ -341,3 +341,51 @@ blockquote {
 
 .storico-riga { border-bottom: 1px solid var(--bordo); padding: 8px 0; font-size: .85rem; }
 .storico-riga .meta { color: var(--tenue); font-size: .75rem; }
+/* ---------- Aggiunte: intestazione, stati, paginazione ---------- */
+.salta {
+  position: absolute; left: -999px; top: 0; z-index: 100;
+  background: #fff; padding: 10px 16px; border-radius: 0 0 10px 0;
+}
+.salta:focus { left: 0; }
+
+.intestazione {
+  background: linear-gradient(135deg, var(--blu), var(--viola));
+  color: #fff;
+  padding: 28px;
+  border-radius: var(--raggio);
+  margin-bottom: 22px;
+}
+.intestazione h1 { color: #fff; margin: 0 0 .3rem; }
+.intestazione p { color: rgba(255, 255, 255, .92); margin: 0; }
+
+.form-esci { margin: 0; display: inline; }
+.nav-azioni .esci {
+  background: none; border: 0; padding: 0; font: inherit;
+  color: var(--errore); cursor: pointer; font-weight: 600;
+}
+.nav-azioni .esci:hover { text-decoration: underline; background: none; }
+
+.badge.stato-bozza { background: #eef0f6; color: #4b5563; }
+.badge.stato-pubblicato { background: #dcfce7; color: var(--ok); }
+.badge.stato-archiviato { background: #fef3c7; color: #92400e; }
+
+.paginazione {
+  display: flex; justify-content: center; align-items: center;
+  gap: 16px; margin-top: 22px; font-size: .9rem;
+}
+.paginazione a {
+  padding: 8px 14px; border: 1px solid var(--bordo);
+  border-radius: 8px; background: #fff;
+}
+
+.banda-login {
+  background: linear-gradient(135deg, var(--blu), var(--viola));
+  padding: 48px 20px;
+  display: flex; justify-content: center;
+}
+.banda-login .container {
+  background: #fff; border-radius: 18px; padding: 32px;
+  max-width: 400px; width: 100%;
+  box-shadow: 0 18px 45px rgba(15, 23, 42, .22);
+}
+.banda-login h1 { margin-top: 0; font-size: 1.4rem; }

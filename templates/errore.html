@@ -6,7 +6,11 @@
     <h1>{{ codice }}</h1>
     <p class="sottotitolo"><strong>{{ titolo }}</strong></p>
     <p>{{ testo }}</p>
-    <a class="bottone" href="{{ url_for('dashboard') }}">Torna al catalogo</a>
+    {% if username %}
+      <a class="bottone" href="{{ url_for('dashboard') }}">Torna al catalogo</a>
+    {% else %}
+      <a class="bottone" href="{{ url_for('login') }}">Vai all'accesso</a>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
