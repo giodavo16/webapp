@@ -319,7 +319,7 @@ def registrazione():
     try:
         nuovo_id = DB_tool.crea_utente(
             nome, email, sicurezza.genera_hash(password),
-            sicurezza.sha256(token_verifica), ruolo="utente"
+            sicurezza.sha256(token_verifica), ruolo="base"
         )
     except mysql.connector.Error:
         app.logger.exception("Registrazione non riuscita")

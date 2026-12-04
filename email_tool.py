@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 MITTENTE = os.getenv("MAIL_SENDER", "noreply@localhost")
 
 
+
+
 def _invia(destinatario: str, oggetto: str, testo: str, html: str = "") -> bool:
     message = MIMEMultipart("alternative")
     message["From"] = MITTENTE
@@ -30,16 +32,38 @@ def _invia(destinatario: str, oggetto: str, testo: str, html: str = "") -> bool:
 
     porta = int(os.getenv("MAIL_PORT", "587"))
     usa_ssl = os.getenv("MAIL_USE_SSL", "0") == "1"
+    username = os.getenv("MAIL_USERNAME")
+    password = os.getenv("MAIL_PASSWORD")
 
     try:
-        classe = smtplib.SMTP_SSL if usa_ssl else smtplib.SMTP
-        with classe(server_host, porta, timeout=15) as server:
+        logger.info("Connessione SMTP a %s:%s", server_host, porta)
+
+        if usa_ssl:
+            server = smtplib.SMTP_SSL(server_host, porta, timeout=20)
+        else:
+            server = smtplib.SMTP(server_host, porta, timeout=20)
+
+        with server:
+            server.set_debuglevel(0)
+
+            logger.info("Connessione SMTP stabilita")
+
             if not usa_ssl:
+                server.ehlo()
                 server.starttls()
-            if os.getenv("MAIL_USERNAME"):
-                server.login(os.getenv("MAIL_USERNAME"), os.getenv("MAIL_PASSWORD"))
+                server.ehlo()
+                logger.info("Connessione TLS attivata")
+
+            if username:
+                logger.info("Tentativo autenticazione SMTP")
+                server.login(username, password or "")
+                logger.info("Autenticazione SMTP riuscita")
+
             server.send_message(message)
+            logger.info("Email inviata a %s", destinatario)
+
         return True
+
     except Exception:
         logger.exception("Invio email fallito verso %s", destinatario)
         return False

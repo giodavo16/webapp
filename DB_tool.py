@@ -24,7 +24,7 @@ def _inizializza_pool() -> pooling.MySQLConnectionPool:
             pool_name="web_app_pool",
             pool_size=5,
             pool_reset_session=True,
-            host=os.getenv("DB_HOST", "127.0.0.1"),
+            host=os.getenv("DB_HOST", "10.10.0.10"),
             port=int(os.getenv("DB_PORT", "3306")),
             user=os.getenv("DB_USER"),
             password=os.getenv("DB_PASSWORD"),
@@ -134,7 +134,7 @@ def utente_per_id(utente_id: int) -> Optional[Dict[str, Any]]:
 
 
 def crea_utente(nome: str, email: str, password_hash: str, token_verifica: Optional[str],
-                scadenza_ore: int = 24, ruolo: str = "utente",
+                scadenza_ore: int = 24, ruolo: str = "base",
                 verificato: bool = False) -> int:
     if ruolo not in ("base", "gestore"):
         raise ValueError("Ruolo non valido")
