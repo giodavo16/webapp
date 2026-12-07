@@ -252,14 +252,32 @@ def conta_utenti() -> int:
 
 
 
+
 def cambia_ruolo(utente_id: int, ruolo: str) -> int:
+
     if ruolo not in ("gestore", "base"):
         raise ValueError("Ruolo non valido")
 
-    return _scrivi(
-        "UPDATE utenti SET ruolo = %s WHERE id = %s",
-        (ruolo, utente_id), "conta"
-    )
+    def operazione(cur):
+
+        cur.execute(
+            "UPDATE utenti SET ruolo = %s WHERE id = %s",
+            (ruolo, utente_id)
+        )
+
+        modifiche = cur.rowcount
+
+        if modifiche:
+            # Invalida tutte le sessioni dell'account.
+            cur.execute(
+                "DELETE FROM sessioni WHERE utente_id = %s",
+                (utente_id,)
+            )
+
+        return modifiche
+
+    return _transazione(operazione)
+
 
 
 def elimina_utente(utente_id: int) -> int:

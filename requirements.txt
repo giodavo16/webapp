@@ -1,0 +1,4 @@
+Flask
+Flask-Limiter
+mysql-connector-python
+python-dotenv

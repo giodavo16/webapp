@@ -25,18 +25,26 @@
                value="{{ email or '' }}">
       </div>
 
+      
       <div class="campo">
         <label for="ruolo">Ruolo *</label>
         <select id="ruolo" name="ruolo" required>
-          <option value="utente" {% if (ruolo or 'utente') == 'utente' %}selected{% endif %}>
+          <option value="base"
+            {% if (ruolo or 'base') == 'base' %}selected{% endif %}>
             Utente — consulta il catalogo e vota
           </option>
-          <option value="gestore" {% if ruolo == 'gestore' %}selected{% endif %}>
+          {% if is_proprietario %}
+          <option value="gestore"
+            {% if ruolo == 'gestore' %}selected{% endif %}>
             Gestore — amministra prodotti, utenti e recensioni
           </option>
+          {% endif %}
         </select>
-        <small>Il ruolo è modificabile in seguito dall'elenco utenti.</small>
+        <small>
+          Solo l'amministratore principale può assegnare il ruolo gestore.
+        </small>
       </div>
+
 
       <div class="campo">
         <label for="password">Password provvisoria</label>

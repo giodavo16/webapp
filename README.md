@@ -1,151 +1,255 @@
-Aurora Tecnologie – Catalogo interno
-Applicazione web sviluppata con Python e Flask per la gestione di un catalogo aziendale di prodotti.
+# Aurora Tecnologie
 
-Il progetto comprende autenticazione degli utenti, gestione dei ruoli, catalogo prodotti, categorie, tag, immagini, valutazioni e registro delle attività.
+Applicazione web realizzata con Python, Flask e MySQL/MariaDB.
 
-Tecnologie utilizzate
-Python 3.10+
-Flask
-MySQL 8 / MariaDB
-HTML5 e CSS3
-JavaScript
-Bootstrap / componenti grafici del progetto
-Funzionalità principali
-Autenticazione e utenti
-Registrazione degli utenti.
-Accesso e logout.
-Verifica dell'indirizzo email.
-Recupero e reimpostazione della password.
-Gestione dei ruoli utente e gestore.
-Protezione delle pagine riservate.
-Catalogo prodotti
-Visualizzazione dei prodotti.
-Ricerca e filtro per categoria.
-Visualizzazione delle schede prodotto.
-Inserimento, modifica ed eliminazione dei prodotti.
-Gestione delle categorie e dei tag.
-Caricamento e visualizzazione delle immagini.
-Valutazioni e profili
-Valutazione dei prodotti da parte degli utenti.
-Inserimento e modifica del profilo personale.
-Gestione dell'immagine del profilo.
-Gestione e statistiche
-Pannello riservato al gestore.
-Gestione degli utenti e dei relativi ruoli.
-Registro delle operazioni.
-Monitoraggio delle visite.
-Statistiche relative al catalogo.
-Struttura del progetto
+La piattaforma permette di gestire un catalogo di prodotti,
+consultare le schede prodotto, pubblicare recensioni e
+amministrare gli account degli utenti.
 
-File / Cartella	Descrizione
-sviluppo_web.py	Applicazione Flask, route e logica delle richieste
-DB_tool.py	Connessione MySQL e operazioni sul database
-sicurezza.py	Hashing delle password e gestione dei token
-email_tool.py	Invio delle email
-dati.py	Contenuti informativi aziendali
-seed.py	Popolamento dimostrativo del database
-aggiungi_immagini.py	Inserimento dell'immagine predefinita
-static/	File CSS, JavaScript e immagini
-templates/	Template HTML
-Database
-L'applicazione utilizza un database MySQL già esistente denominato gdavolio.
+## Funzionalità
 
-Il database è composto dalle seguenti tabelle:
+- Registrazione e autenticazione degli utenti.
+- Verifica dell'indirizzo email.
+- Recupero e modifica della password.
+- Profilo personale con avatar.
+- Catalogo dei prodotti.
+- Ricerca e filtri per categoria e tag.
+- Recensioni e valutazioni dei prodotti.
+- Gestione dei prodotti.
+- Gestione degli account.
+- Registro delle attività.
+- Esportazione del catalogo in CSV.
+- Protezione CSRF.
+- Protezione contro i tentativi ripetuti di accesso.
 
-utenti
-ruoli
-profili
-sessioni
-categorie
-prodotti
-tag
-prodotto_tag
-immagini
-voti
-audit_log
-visite
-compilazioni
-Le sessioni vengono gestite lato server attraverso la tabella sessioni. Le visite e le operazioni effettuate dagli utenti vengono registrate rispettivamente nelle tabelle visite e audit_log.
+## Tecnologie utilizzate
 
-Il database deve essere già stato creato e configurato prima dell'avvio dell'applicazione. Non è prevista una procedura automatica di creazione o inizializzazione dello schema.
+- Python 3.10+
+- Flask
+- MySQL 8 / MariaDB
+- HTML5
+- CSS3
+- JavaScript
 
-Configurazione
-Le impostazioni dell'applicazione vengono lette dal file .env, che deve essere presente nella cartella principale del progetto.
+## Requisiti
 
-Esempio delle variabili necessarie per la connessione al database:
+Prima di avviare il progetto occorrono:
 
+- Python 3.10 o superiore.
+- MySQL 8 oppure MariaDB.
+- Un database configurato.
+- Le variabili d'ambiente necessarie.
 
-env
-APP_ENV=development
-FLASK_DEBUG=0
-HOST=127.0.0.1
-PORT=5000
-BASE_URL=http://127.0.0.1:5000
+## Installazione
 
-SECRET_KEY=inserire-una-chiave-segreta
+### 1. Clonare il repository
 
-DB_HOST=10.10.0.10
-DB_PORT=3306
-DB_USER=utente_mysql
-DB_PASSWORD=password_mysql
-DB_NAME=gdavolio
+```bash
+git clone https://github.com/giodavo16/webapp.git
+cd webapp
+```
 
-MAIL_SERVER=
-MAIL_PORT=587
-MAIL_USE_SSL=0
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_SENDER=noreply@localhost
+### 2. Creare un ambiente virtuale
 
-RATELIMIT_STORAGE_URI=memory://
-Le credenziali devono corrispondere a quelle effettivamente autorizzate sul server MySQL.
-
-La configurazione email è facoltativa. Se il server SMTP non è configurato, il link di conferma dell'account viene mostrato nell'applicazione.
-
-Installazione e avvio
-1. Creazione dell'ambiente virtuale
 Windows:
 
-bash
+```powershell
 python -m venv venv
 venv\Scripts\activate
-2. Installazione delle dipendenze
+```
 
-bash
+Linux / macOS:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### 3. Installare le dipendenze
+
+```bash
 pip install -r requirements.txt
-3. Configurazione del database
-Verificare che:
+```
 
-Il server MySQL sia attivo.
-Il database gdavolio sia disponibile.
-L'utente MySQL abbia i permessi necessari.
-Il PC riesca a raggiungere il server sulla porta 3306.
-Il file .env contenga i parametri corretti.
-4. Avvio dell'applicazione
+### 4. Configurare le variabili d'ambiente
 
-bash
+Creare un file `.env` nella cartella principale.
+
+Il file deve contenere:
+
+- Configurazione del database.
+- SECRET_KEY di Flask.
+- Configurazione dell'amministratore principale.
+- Configurazione SMTP, se necessaria.
+- URL dell'applicazione.
+
+Il file `.env` non deve essere pubblicato su GitHub.
+
+È possibile utilizzare `.env.example` come modello,
+inserendo i valori effettivi esclusivamente nel file `.env`.
+
+### 5. Creazione dell'amministratore principale
+
+L'applicazione prevede un amministratore principale
+identificato tramite una configurazione privata del server.
+
+La creazione iniziale dell'account deve essere effettuata
+attraverso una procedura di inizializzazione autorizzata.
+
+Non utilizzare account dimostrativi o password inserite
+direttamente nel codice sorgente.
+
+Non eseguire seed contenenti dati demo.
+
+### 6. Avviare l'applicazione
+
+```bash
 python sviluppo_web.py
-5. Apertura della webapp
-Aprire il browser all'indirizzo:
+```
 
+In ambiente locale, l'applicazione è normalmente
+raggiungibile all'indirizzo:
+
+```text
 http://127.0.0.1:5000
+```
 
-Sicurezza
-Il progetto implementa diverse misure di sicurezza:
+## Gestione dei ruoli
 
-Hashing delle password tramite PBKDF2-HMAC-SHA256.
-Generazione di token casuali e impronte SHA-256.
-Protezione CSRF delle richieste che modificano i dati.
-Controllo degli accessi in base al ruolo.
-Query SQL parametrizzate per ridurre il rischio di SQL injection.
-Cookie di sessione con attributi HttpOnly e SameSite.
-Limitazione dei tentativi di accesso.
-Controllo del formato e del contenuto dei file immagine.
-Note operative
-Il database deve essere già predisposto.
-Non eseguire seed.py sul database scolastico contenente dati reali.
-Non eseguire script di popolamento o modifica del database senza aver prima verificato le operazioni effettuate.
-Conservare il file .env esclusivamente nell'ambiente locale.
-Per l'utilizzo sulla rete scolastica, verificare che il server MySQL consenta la connessione dal PC utilizzato.
-Avvio in ambiente locale
-L'applicazione è progettata per essere eseguita localmente tramite Flask e collegarsi al database MySQL presente sul server della rete scolastica.
+Il sistema prevede due ruoli:
+
+### Amministratore principale
+
+È il proprietario della piattaforma.
+
+Può:
+
+- Gestire i prodotti.
+- Gestire gli account.
+- Creare altri gestori.
+- Promuovere gli utenti.
+- Revocare il ruolo di gestore.
+- Eliminare gli account consentiti.
+- Accedere al registro delle attività.
+
+### Gestore
+
+Può:
+
+- Gestire i prodotti.
+- Moderare le recensioni.
+- Creare account utente.
+- Gestire gli utenti normali.
+- Consultare il registro delle attività.
+- Esportare il catalogo.
+
+Non può:
+
+- Creare altri gestori.
+- Promuovere utenti a gestori.
+- Revocare il ruolo di altri gestori.
+- Modificare i privilegi dell'amministratore principale.
+- Eliminare l'amministratore principale.
+
+### Utente
+
+Può:
+
+- Consultare il catalogo.
+- Visualizzare i prodotti.
+- Pubblicare recensioni.
+- Modificare il proprio profilo.
+- Modificare la propria password.
+- Eliminare il proprio account.
+
+La registrazione pubblica assegna automaticamente
+il ruolo `base`.
+
+Nessun utente può scegliere autonomamente
+il proprio ruolo.
+
+## Database e dati iniziali
+
+Aurora Tecnologie non utilizza account dimostrativi.
+
+Il database non viene popolato automaticamente
+con prodotti, categorie, tag o recensioni di esempio.
+
+I contenuti vengono inseriti attraverso
+le funzionalità amministrative della piattaforma.
+
+Le strutture tecniche del database vengono create
+tramite lo schema SQL.
+
+## Sicurezza
+
+### Password
+
+Le password vengono memorizzate utilizzando
+un sistema di hashing con salt casuale.
+
+Le password non devono essere salvate in chiaro
+nel database o nel repository.
+
+### Autenticazione
+
+Il sistema utilizza token di sessione salvati
+lato server.
+
+I cookie di autenticazione utilizzano le
+impostazioni di sicurezza previste dall'applicazione.
+
+### Protezione CSRF
+
+Le operazioni che modificano i dati richiedono
+un token CSRF valido.
+
+### Autorizzazioni
+
+I controlli dei ruoli vengono effettuati
+lato server.
+
+La visibilità dei pulsanti nell'interfaccia
+non sostituisce i controlli sulle route Flask.
+
+### Variabili d'ambiente
+
+Le credenziali e le chiavi private vengono
+conservate nelle variabili d'ambiente.
+
+## Struttura del progetto
+
+```text
+webapp/
+│
+├── sviluppo_web.py
+├── DB_tool.py
+├── sicurezza.py
+├── email_tool.py
+├── dati.py
+├── schema.sql
+├── requirements.txt
+├── .env.example
+├── .gitignore
+│
+├── static/
+│   ├── css/
+│   ├── js/
+│   └── img/
+│
+└── templates/
+    ├── base.html
+    ├── login.html
+    ├── registrazione.html
+    ├── dashboard.html
+    ├── prodotto.html
+    ├── profilo.html
+    ├── gestione.html
+    └── ...
+```
+
+## Repository
+
+GitHub:
+
+https://github.com/giodavo16/webapp

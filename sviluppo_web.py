@@ -24,6 +24,9 @@ import sicurezza
 from dati import INFO_AZIENDA, SEZIONI_AZIENDA, dati_profilo
 
 load_dotenv()
+EMAIL_AMMINISTRATORE = (
+    os.getenv("ADMIN_EMAIL") or ""
+).strip().lower()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -87,6 +90,10 @@ def inietta_contesto():
         "username": sessione["nome"] if sessione else None,
         "ruolo": sessione["ruolo"] if sessione else None,
         "e_gestore": bool(sessione and sessione["ruolo"] == "gestore"),
+        "is_proprietario": amministratore_principale(sessione),
+        "utente_corrente_id": (
+            sessione["utente_id"] if sessione else None
+        ),
         **dati_profilo(),
     }
 
@@ -136,6 +143,24 @@ def leggi_token(token):
 
 def sessione_valida():
     return leggi_token(token_corrente())
+
+def amministratore_principale(sessione=None):
+    """
+    Verifica che l'account collegato sia il proprietario
+    effettivo del sito.
+    """
+
+    if not sessione or not EMAIL_AMMINISTRATORE:
+        return False
+
+    utente = DB_tool.utente_per_id(
+        sessione["utente_id"]
+    )
+
+    if not utente:
+        return False
+
+    return (utente["ruolo"] == "gestore" and utente["email"].strip().lower() == EMAIL_AMMINISTRATORE)
 
 
 PERCORSI_ESCLUSI = ("/static", "/immagine", "/api/", "/favicon.ico")
@@ -610,19 +635,76 @@ def cambia_password():
     return risposta
 
 
+@app.route("/profilo/elimina", methods=["POST"])
+@token_richiesto
+@csrf_richiesto
+def elimina_proprio_account():
+
+    sessione = sessione_valida()
+    utente_id = sessione["utente_id"]
+
+    # Il proprietario deve prima trasferire la proprietà.
+    if amministratore_principale(sessione):
+        flash(
+            "L'account proprietario è protetto dall'eliminazione.",
+            "errore"
+        )
+        return redirect(url_for("profilo"))
+
+    password = request.form.get("password") or ""
+
+    credenziali = DB_tool.credenziali_utente(utente_id)
+
+    if (
+        credenziali is None
+        or not sicurezza.verifica_password(
+            password,
+            credenziali["password_hash"]
+        )
+    ):
+        flash("Password non corretta.", "errore")
+        return redirect(url_for("profilo"))
+
+    try:
+        DB_tool.elimina_sessioni_utente(utente_id)
+        DB_tool.elimina_utente(utente_id)
+
+    except ValueError as errore:
+        flash(str(errore), "errore")
+        return redirect(url_for("profilo"))
+
+    flash("Il tuo account è stato eliminato.", "ok")
+
+    risposta = redirect(url_for("login"))
+    risposta.delete_cookie("token")
+
+    return risposta
+
+
+
 # ---------------- AREA GESTORE ----------------
 
 @app.route("/gestione")
 @gestore_richiesto
 def gestione():
+
+    sessione = sessione_valida()
+
     return render_template(
         "gestione.html",
-        prodotti=DB_tool.visualizza_prodotti(solo_pubblicati=False, limite=60),
+
+        prodotti=DB_tool.visualizza_prodotti(
+            solo_pubblicati=False,
+            limite=60
+        ),
         utenti=DB_tool.elenco_utenti(),
         statistiche=DB_tool.statistiche(),
         stati=DB_tool.conta_per_stato(),
         recensioni=DB_tool.voti_recenti(15),
         log=DB_tool.ultimi_log(),
+        is_proprietario=amministratore_principale(sessione),
+        email_amministratore=EMAIL_AMMINISTRATORE,
+        utente_corrente_id=sessione["utente_id"],
     )
 
 
@@ -755,12 +837,20 @@ def elimina_voto_admin(voto_id):
 @gestore_richiesto
 @csrf_richiesto
 def nuovo_utente():
+    sessione = sessione_valida()
+    is_proprietario = amministratore_principale(sessione)
+
     if request.method == "GET":
-        return render_template("utente_form.html")
+        return render_template("utente_form.html", is_proprietario=is_proprietario)
 
     nome = (request.form.get("nome") or "").strip()
     email = (request.form.get("email") or "").strip().lower()
     ruolo = request.form.get("ruolo", "base")
+    if ruolo not in ("base", "gestore"):
+        abort(400)
+    # Soltanto il proprietario può creare gestori.
+    if ruolo == "gestore" and not is_proprietario:
+        abort(403)
     password = request.form.get("password") or ""
     conferma = request.form.get("conferma") or ""
     verifica_subito = bool(request.form.get("verifica_subito"))
@@ -811,39 +901,101 @@ def nuovo_utente():
 @app.route("/gestione/utenti/<int:utente_id>/ruolo", methods=["POST"])
 @gestore_richiesto
 @csrf_richiesto
+
+@app.route("/gestione/utenti/<int:utente_id>/ruolo", methods=["POST"])
+@gestore_richiesto
+@csrf_richiesto
 def cambia_ruolo(utente_id):
+
+    sessione = sessione_valida()
+
+    # Solo il proprietario può modificare i ruoli.
+    if not amministratore_principale(sessione):
+        abort(403)
+
     ruolo = request.form.get("ruolo")
-    if ruolo not in ("utente", "gestore"):
+
+    if ruolo not in ("base", "gestore"):
         abort(400)
 
-    if utente_id == sessione_valida()["utente_id"] and ruolo == "utente":
-        flash("Non puoi togliere il ruolo a te stesso mentre sei collegato.", "errore")
-        return redirect(url_for("gestione"))
+    utente = DB_tool.utente_per_id(utente_id)
+
+    if utente is None:
+        abort(404)
+
+    # Protezione permanente del proprietario.
+    if utente["email"].strip().lower() == EMAIL_AMMINISTRATORE:
+        abort(403)
+
+    # Non è possibile modificare il proprio ruolo.
+    if utente_id == sessione["utente_id"]:
+        abort(403)
 
     DB_tool.cambia_ruolo(utente_id, ruolo)
-    DB_tool.log(sessione_valida()["utente_id"], "ruolo", "utenti", utente_id, ruolo)
+
+    DB_tool.log(
+        sessione["utente_id"],
+        "ruolo",
+        "utenti",
+        utente_id,
+        ruolo
+    )
+
     flash("Ruolo aggiornato.", "ok")
+
     return redirect(url_for("gestione"))
 
 
 @app.route("/gestione/utenti/<int:utente_id>/elimina", methods=["POST"])
 @gestore_richiesto
 @csrf_richiesto
+
+@app.route("/gestione/utenti/<int:utente_id>/elimina", methods=["POST"])
+@gestore_richiesto
+@csrf_richiesto
 def elimina_utente(utente_id):
-    if utente_id == sessione_valida()["utente_id"]:
-        flash("Non puoi eliminare il tuo stesso account.", "errore")
+
+    sessione = sessione_valida()
+    is_proprietario = amministratore_principale(sessione)
+
+    if utente_id == sessione["utente_id"]:
+        flash(
+            "Utilizza la procedura di eliminazione del tuo account.",
+            "errore"
+        )
         return redirect(url_for("gestione"))
 
     utente = DB_tool.utente_per_id(utente_id)
-    if utente and utente["ruolo"] == "gestore" and DB_tool.conta_gestori() <= 1:
-        flash("È l'unico gestore: promuovine un altro prima di eliminarlo.", "errore")
+
+    if utente is None:
+        abort(404)
+
+    # Il proprietario non può essere eliminato da nessuno.
+    if utente["email"].strip().lower() == EMAIL_AMMINISTRATORE:
+        abort(403)
+
+    # Soltanto il proprietario può eliminare altri gestori.
+    if utente["ruolo"] == "gestore" and not is_proprietario:
+        abort(403)
+
+    try:
+        DB_tool.elimina_utente(utente_id)
+    except ValueError as errore:
+        flash(str(errore), "errore")
         return redirect(url_for("gestione"))
 
-    DB_tool.elimina_utente(utente_id)
-    DB_tool.log(sessione_valida()["utente_id"], "eliminazione", "utenti", utente_id,
-                utente["email"] if utente else "")
+    DB_tool.log(
+        sessione["utente_id"],
+        "eliminazione",
+        "utenti",
+        utente_id,
+        utente["email"]
+    )
+
     flash("Utente eliminato.", "ok")
+
     return redirect(url_for("gestione"))
+
 
 
 # ---------------- SERVIZIO IMMAGINI ----------------
