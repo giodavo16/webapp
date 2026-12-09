@@ -901,10 +901,6 @@ def nuovo_utente():
 @app.route("/gestione/utenti/<int:utente_id>/ruolo", methods=["POST"])
 @gestore_richiesto
 @csrf_richiesto
-
-@app.route("/gestione/utenti/<int:utente_id>/ruolo", methods=["POST"])
-@gestore_richiesto
-@csrf_richiesto
 def cambia_ruolo(utente_id):
 
     sessione = sessione_valida()
@@ -945,10 +941,6 @@ def cambia_ruolo(utente_id):
 
     return redirect(url_for("gestione"))
 
-
-@app.route("/gestione/utenti/<int:utente_id>/elimina", methods=["POST"])
-@gestore_richiesto
-@csrf_richiesto
 
 @app.route("/gestione/utenti/<int:utente_id>/elimina", methods=["POST"])
 @gestore_richiesto
